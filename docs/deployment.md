@@ -73,3 +73,16 @@ php admin.photos.jeannierosenthal.org/unit-tests/run.php           # tests
 ```
 
 Locally both sites read media from `export/` through the symlinks `www/public/media` and `admin.photos.jeannierosenthal.org/media`, and the admin's Publish button only rewrites `www/src/data/site-data.json`.
+
+## Password on the public site
+
+The public site is behind one shared username and password (HTTP Basic auth),
+set in `www/public/.htaccess`. The password file is on the server only:
+
+    htpasswd -B /etc/apache2/photos.jeannierosenthal.org.htpasswd rosenthal
+    chown root:www-data /etc/apache2/photos.jeannierosenthal.org.htpasswd
+    chmod 640 /etc/apache2/photos.jeannierosenthal.org.htpasswd
+
+`gitwebhook.php` is exempt so GitHub can trigger deploys. The photo and video
+files themselves are served from the R2 bucket and are not covered by this
+password: anyone who has a file's exact address can open it.

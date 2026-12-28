@@ -1,0 +1,12 @@
+# The whole public site is behind one shared family password.
+# The password file lives on the server, outside the web root and outside git:
+#   htpasswd -B /etc/apache2/photos.jeannierosenthal.org.htpasswd rosenthal
+AuthType Basic
+AuthName "Rosenthal Family Photos"
+AuthUserFile /etc/apache2/photos.jeannierosenthal.org.htpasswd
+Require valid-user
+
+# GitHub calls this to trigger a deploy; it checks its own signed secret.
+<Files "gitwebhook.php">
+    Require all granted
+</Files>
