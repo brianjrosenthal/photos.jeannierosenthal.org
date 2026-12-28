@@ -71,6 +71,11 @@
       titleInput.select();
       return;
     }
+    var positionButton = event.target.closest('.tile-position');
+    if (positionButton) {
+      openPositionEditor(positionButton);
+      return;
+    }
     var image = event.target.closest('.tile-image');
     if (image) {
       previewContent.innerHTML = '';
@@ -105,6 +110,121 @@
         showError('');                      // show it in the dialog, which covers the page
         titleError.textContent = error.message;
         titleError.hidden = false;
+      });
+  });
+
+  // Position editor: one preview frame per viewport (wide = computer, narrow = phone).
+  // The picture is laid out exactly as the public slideshow does it; dragging it
+  // moves the point that is kept at the middle of the screen.
+  var positionDialog = document.getElementById('position-dialog');
+  var positionError = document.getElementById('position-error');
+  var positionMediaId = null;
+  var positioning = null;                       // {width, height, wide: {automatic, custom}, narrow: {...}}
+  var panes = {};
+  positionDialog.querySelectorAll('.position-pane').forEach(function (pane) {
+    var viewport = pane.dataset.viewport;
+    var p = panes[viewport] = {
+      stage: pane.querySelector('.position-stage'),
+      image: pane.querySelector('img'),
+      radios: pane.querySelectorAll('input[type=radio]'),
+      zoom: pane.querySelector('input[type=range]'),
+      zoomOutput: pane.querySelector('output'),
+      state: pane.querySelector('.position-state'),
+      reset: pane.querySelector('.position-reset')
+    };
+    function customize() {                      // any hand change starts from what is shown now
+      var entry = positioning[viewport];
+      if (!entry.custom) entry.custom = Object.assign({}, entry.automatic);
+      return entry.custom;
+    }
+    p.radios.forEach(function (radio) {
+      radio.addEventListener('change', function () { customize().fit = radio.value; renderPane(viewport); });
+    });
+    p.zoom.addEventListener('input', function () { customize().scale = Number(p.zoom.value); renderPane(viewport); });
+    p.reset.addEventListener('click', function () { positioning[viewport].custom = null; renderPane(viewport); });
+
+    var drag = null;
+    p.stage.addEventListener('pointerdown', function (event) {
+      var size = renderedSize(viewport);
+      drag = { x: event.clientX, y: event.clientY, rule: Object.assign({}, currentRule(viewport)), size: size };
+      p.stage.setPointerCapture(event.pointerId);
+      event.preventDefault();
+    });
+    p.stage.addEventListener('pointermove', function (event) {
+      if (!drag) return;
+      var rule = customize();
+      rule.centerX = clampCenter(drag.rule.centerX - (event.clientX - drag.x) / drag.size.width * 100, drag.size.width, p.stage.clientWidth);
+      rule.centerY = clampCenter(drag.rule.centerY - (event.clientY - drag.y) / drag.size.height * 100, drag.size.height, p.stage.clientHeight);
+      renderPane(viewport);
+    });
+    ['pointerup', 'pointercancel'].forEach(function (name) { p.stage.addEventListener(name, function () { drag = null; }); });
+  });
+
+  function currentRule(viewport) { return positioning[viewport].custom || positioning[viewport].automatic; }
+
+  function renderedSize(viewport) {
+    var stage = panes[viewport].stage;
+    var rule = currentRule(viewport);
+    var sx = stage.clientWidth / positioning.width;
+    var sy = stage.clientHeight / positioning.height;
+    var s = (rule.fit === 'cover' ? Math.max(sx, sy) : Math.min(sx, sy)) * (Number(rule.scale) || 1);
+    return { width: positioning.width * s, height: positioning.height * s };
+  }
+
+  /** Keeps the center where the picture still covers the frame (same clamp as the site). */
+  function clampCenter(center, rendered, stage) {
+    if (rendered <= stage) return 50;
+    var half = stage / 2 / rendered * 100;
+    return Math.round(Math.min(Math.max(center, half), 100 - half) * 10) / 10;
+  }
+
+  function renderPane(viewport) {
+    var p = panes[viewport];
+    var rule = currentRule(viewport);
+    var size = renderedSize(viewport);
+    function place(rendered, stage, center) {
+      if (rendered >= stage - 0.5) return -Math.min(Math.max(center / 100 * rendered - stage / 2, 0), rendered - stage);
+      return (stage - rendered) / 2;
+    }
+    p.image.style.width = size.width + 'px';
+    p.image.style.height = size.height + 'px';
+    p.image.style.transform = 'translate(' + place(size.width, p.stage.clientWidth, rule.centerX) + 'px,' + place(size.height, p.stage.clientHeight, rule.centerY) + 'px)';
+    p.radios.forEach(function (radio) { radio.checked = radio.value === rule.fit; });
+    p.zoom.value = rule.scale;
+    p.zoomOutput.textContent = Number(rule.scale).toFixed(2) + '×';
+    var isCustom = Boolean(positioning[viewport].custom);
+    p.state.textContent = isCustom ? '· custom' : '· automatic';
+    p.reset.disabled = !isCustom;
+  }
+
+  function openPositionEditor(button) {
+    positionMediaId = button.closest('.tile').dataset.mediaId;
+    positioning = JSON.parse(button.dataset.positioning);
+    positionError.hidden = true;
+    positionDialog.showModal();
+    Object.keys(panes).forEach(function (viewport) {
+      panes[viewport].image.src = button.dataset.image;
+      renderPane(viewport);
+    });
+  }
+
+  document.getElementById('position-cancel').addEventListener('click', function () { positionDialog.close(); });
+  document.getElementById('position-form').addEventListener('submit', function (event) {
+    event.preventDefault();
+    var fields = { media_id: positionMediaId };
+    Object.keys(panes).forEach(function (viewport) {
+      var rule = positioning[viewport].custom;
+      fields[viewport + '_fit'] = rule ? rule.fit : '';
+      fields[viewport + '_scale'] = rule ? rule.scale : '';
+      fields[viewport + '_center_x'] = rule ? rule.centerX : '';
+      fields[viewport + '_center_y'] = rule ? rule.centerY : '';
+    });
+    postBoardChange('/selections/save_position_ajax.php', fields)
+      .then(function () { positionDialog.close(); })
+      .catch(function (error) {
+        showError('');
+        positionError.textContent = error.message;
+        positionError.hidden = false;
       });
   });
 

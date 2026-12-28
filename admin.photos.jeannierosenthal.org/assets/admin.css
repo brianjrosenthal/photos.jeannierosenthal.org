@@ -69,3 +69,21 @@ button.link-button { border: 0; background: none; color: var(--accent); padding:
 #title-dialog::backdrop { background: rgba(0,0,0,.45); }
 #title-input { width: 100%; font: inherit; padding: 8px 10px; border: 1px solid #c9ccd1; border-radius: 6px; margin-bottom: 12px; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 10px; }
+
+/* Position editor */
+.tile-position { display: block; width: 100%; padding: 2px 8px 4px; border: 0; background: none; font: inherit; font-size: 12px; text-align: left; color: var(--muted); cursor: pointer; }
+.tile-position:hover { text-decoration: underline; }
+.tile-position.is-custom { color: #0b5cad; font-weight: 600; }
+#position-dialog { border: 1px solid var(--line); border-radius: 8px; padding: 20px; width: min(860px, 96vw); }
+#position-dialog::backdrop { background: rgba(0,0,0,.45); }
+.position-panes { display: flex; gap: 20px; align-items: flex-start; flex-wrap: wrap; margin-bottom: 12px; }
+.position-pane { border: 1px solid var(--line); border-radius: 8px; padding: 12px; display: grid; gap: 8px; font-size: 13px; }
+.position-pane legend { font-weight: 600; padding: 0 4px; }
+.position-state { font-weight: 400; color: var(--muted); }
+.position-stage { position: relative; overflow: hidden; background: #000; cursor: grab; touch-action: none; user-select: none; }
+.position-stage:active { cursor: grabbing; }
+.position-stage img { position: absolute; top: 0; left: 0; max-width: none; pointer-events: none; }
+.position-pane[data-viewport=wide] .position-stage { width: 480px; height: 270px; }
+.position-pane[data-viewport=narrow] .position-stage { width: 170px; height: 368px; }
+.position-zoom { display: flex; align-items: center; gap: 8px; }
+.position-zoom input { flex: 1; }

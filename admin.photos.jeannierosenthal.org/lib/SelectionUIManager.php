@@ -29,13 +29,13 @@ class SelectionUIManager
         ob_start(); ?>
 <section class="board-section">
   <h2>Selected <span class="count"><?= count($selected) ?></span></h2>
-  <p class="hint">Shown on the site in this order. Drag to reorder; × removes. Click a picture to enlarge, or its title to edit it.</p>
+  <p class="hint">Shown on the site in this order. Drag to reorder; × removes. Click a picture to enlarge, its title to edit it, or “Position” to change how it is cropped.</p>
   <?php if (!$selected): ?>
     <p class="empty">Nothing selected yet. Add from the candidates below, or use “Auto-pick the best”.</p>
   <?php endif; ?>
   <ol class="media-grid selected-grid" id="selected-grid">
     <?php foreach ($selected as $index => $media): ?>
-      <?= $this->renderTile($media, 'remove', $index + 1) ?>
+      <?= $this->renderTile($media, 'remove', $index + 1, $category) ?>
     <?php endforeach; ?>
   </ol>
 </section>
@@ -59,7 +59,7 @@ class SelectionUIManager
   <?php endif; ?>
   <ul class="media-grid candidate-grid">
     <?php foreach ($candidates as $media): ?>
-      <?= $this->renderTile($media, 'add', null) ?>
+      <?= $this->renderTile($media, 'add', null, $category) ?>
     <?php endforeach; ?>
   </ul>
 </section>
@@ -67,7 +67,29 @@ class SelectionUIManager
         return ob_get_clean();
     }
 
-    private function renderTile(array $media, string $action, ?int $position): string
+    /**
+     * For the position editor: the item's size, and per viewport the automatic
+     * rule and the rule set by hand (null when automatic).
+     */
+    private function describePositioning(array $media, array $category): array
+    {
+        $focus = FocalPoint::forCategory(
+            FocalPoint::parseFacePositions($media['face_positions'] ?? null),
+            $category['person_id'] === null ? null : $category['slug']
+        );
+        $positioning = ['width' => (int) $media['width'], 'height' => (int) $media['height'], 'isCustom' => false];
+        foreach (DisplayRule::VIEWPORTS as $viewport) {
+            $custom = DisplayRule::fromSelectionRow($media, $viewport);
+            $positioning[$viewport] = [
+                'automatic' => DisplayRule::automatic($viewport, (int) $media['width'], (int) $media['height'], $focus),
+                'custom' => $custom,
+            ];
+            $positioning['isCustom'] = $positioning['isCustom'] || $custom !== null;
+        }
+        return $positioning;
+    }
+
+    private function renderTile(array $media, string $action, ?int $position, array $category): string
     {
         $year = (int) $media['year'];
         $uuid = $media['photos_uuid'];
@@ -76,6 +98,7 @@ class SelectionUIManager
         $people = $media['people_slugs'] ? str_replace(',', ', ', ucwords($media['people_slugs'], ',')) : 'no family tagged';
         $date = date('M j', strtotime($media['taken_at']));
         $isVideo = $media['kind'] === 'video';
+        $positioning = $action === 'remove' ? $this->describePositioning($media, $category) : null;
 
         ob_start(); ?>
 <li class="tile" data-media-id="<?= (int) $media['id'] ?>" <?= $action === 'remove' ? 'draggable="true"' : '' ?>>
@@ -86,6 +109,11 @@ class SelectionUIManager
   </button>
   <button type="button" class="tile-title<?= $media['site_title'] === '' ? ' is-empty' : '' ?>" data-title="<?= h($media['site_title']) ?>"
           title="Title shown with this photo on the site (same in every category)"><?= $media['site_title'] === '' ? 'Add title' : h($media['site_title']) ?></button>
+  <?php if ($positioning !== null): ?>
+  <button type="button" class="tile-position<?= $positioning['isCustom'] ? ' is-custom' : '' ?>"
+          data-positioning="<?= h(json_encode($positioning)) ?>" data-image="<?= h($isVideo ? $this->mediaBaseUrl . '/' . MediaPaths::posterPath($year, $uuid) : $full) ?>"
+          title="How this is cropped and centered on computers and on phones"><?= $positioning['isCustom'] ? 'Position: custom' : 'Position: automatic' ?></button>
+  <?php endif; ?>
   <div class="tile-meta">
     <span><?= h($date) ?> · <?= h($people) ?></span>
     <button type="button" class="tile-action tile-<?= $action ?>" data-action="<?= $action ?>"

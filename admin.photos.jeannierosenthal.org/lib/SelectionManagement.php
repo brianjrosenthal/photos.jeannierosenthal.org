@@ -64,7 +64,9 @@ class SelectionManagement
     public function listSelectedMedia(int $year, int $categoryId): array
     {
         $statement = $this->pdo->prepare(
-            'SELECT ' . self::MEDIA_COLUMNS_SQL . ', s.position
+            'SELECT ' . self::MEDIA_COLUMNS_SQL . ', s.position,
+                    s.wide_fit, s.wide_scale, s.wide_center_x, s.wide_center_y,
+                    s.narrow_fit, s.narrow_scale, s.narrow_center_x, s.narrow_center_y
              FROM selections s JOIN media m ON m.id = s.media_id
              WHERE s.year = ? AND s.category_id = ?
              ORDER BY s.position, s.id'
@@ -131,6 +133,33 @@ class SelectionManagement
         $statement = $this->pdo->prepare('DELETE FROM selections WHERE year = ? AND category_id = ? AND media_id = ?');
         $statement->execute([$year, $categoryId, $mediaId]);
         $this->activityLog->record($ctx, 'selection.remove', 'media', $mediaId, ['year' => $year, 'category_id' => $categoryId]);
+    }
+
+    /**
+     * Sets, or with null clears (back to automatic), how a selected item is
+     * positioned on wide and on narrow screens. Rules come from DisplayRule::fromInput().
+     *
+     * @param array{fit:string,scale:float,centerX:float,centerY:float}|null $wide
+     * @param array{fit:string,scale:float,centerX:float,centerY:float}|null $narrow
+     */
+    public function setDisplayRules(UserContext $ctx, int $year, int $categoryId, int $mediaId, ?array $wide, ?array $narrow): void
+    {
+        if (!$this->isMediaSelected($year, $categoryId, $mediaId)) {
+            throw new InvalidArgumentException('That item is no longer in this selection. Reload the page.');
+        }
+        $statement = $this->pdo->prepare(
+            'UPDATE selections SET
+                wide_fit = ?, wide_scale = ?, wide_center_x = ?, wide_center_y = ?,
+                narrow_fit = ?, narrow_scale = ?, narrow_center_x = ?, narrow_center_y = ?
+             WHERE year = ? AND category_id = ? AND media_id = ?'
+        );
+        $statement->execute([
+            $wide['fit'] ?? null, $wide['scale'] ?? null, $wide['centerX'] ?? null, $wide['centerY'] ?? null,
+            $narrow['fit'] ?? null, $narrow['scale'] ?? null, $narrow['centerX'] ?? null, $narrow['centerY'] ?? null,
+            $year, $categoryId, $mediaId,
+        ]);
+        $this->activityLog->record($ctx, 'selection.set_display', 'media', $mediaId,
+            ['year' => $year, 'category_id' => $categoryId, 'wide' => $wide, 'narrow' => $narrow]);
     }
 
     /**
@@ -249,6 +278,13 @@ class SelectionManagement
         $focus = FocalPoint::forCategory(FocalPoint::parseFacePositions($media['face_positions'] ?? null), $personSlug);
         if ($focus !== null) {
             $item['focus'] = $focus;
+        }
+        // Positioning set by hand in the admin wins over the automatic centering.
+        foreach (DisplayRule::VIEWPORTS as $viewport) {
+            $rule = DisplayRule::fromSelectionRow($media, $viewport);
+            if ($rule !== null) {
+                $item['display'][$viewport] = $rule;
+            }
         }
         if ($media['kind'] === 'video') {
             $item['poster'] = MediaPaths::posterPath($year, $uuid);

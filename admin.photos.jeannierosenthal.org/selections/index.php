@@ -84,6 +84,31 @@ echo PageLayout::renderHeader($request->category['name'] . ' ' . $request->year,
   </form>
 </dialog>
 
+<?php // Position editor. Saved by /selections/save_position_ajax.php, which returns the refreshed board. ?>
+<dialog id="position-dialog">
+  <form id="position-form">
+    <h2>Position on the site</h2>
+    <p class="hint">Each frame shows what a visitor sees. Drag the picture to choose what stays in view. “Automatic” centers on the faces.</p>
+    <div class="position-panes">
+      <?php foreach (['wide' => 'Computer (wide screen)', 'narrow' => 'Phone (narrow screen)'] as $viewport => $label): ?>
+      <fieldset class="position-pane" data-viewport="<?= $viewport ?>">
+        <legend><?= h($label) ?> <span class="position-state"></span></legend>
+        <div class="position-stage"><img alt="" draggable="false"></div>
+        <label><input type="radio" name="<?= $viewport ?>_fit_choice" value="cover"> Fill the screen</label>
+        <label><input type="radio" name="<?= $viewport ?>_fit_choice" value="contain"> Show the whole picture</label>
+        <label class="position-zoom">Zoom <input type="range" min="<?= DisplayRule::MINIMUM_SCALE ?>" max="<?= DisplayRule::MAXIMUM_SCALE ?>" step="0.05"> <output></output></label>
+        <button type="button" class="secondary position-reset">Back to automatic</button>
+      </fieldset>
+      <?php endforeach; ?>
+    </div>
+    <p class="flash flash-error" id="position-error" hidden></p>
+    <div class="dialog-actions">
+      <button type="button" class="secondary" id="position-cancel">Cancel</button>
+      <button type="submit">Save</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="preview-dialog"><div id="preview-content"></div></dialog>
 <?php
 echo PageLayout::renderFooter(['admin.js']);

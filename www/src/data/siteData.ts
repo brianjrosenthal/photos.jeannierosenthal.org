@@ -49,6 +49,8 @@ export interface MediaItem {
    * category, the middle of the family's faces in Family.
    */
   focus?: { x: number; y: number };
+  /** Positioning set by hand in the admin; wins over `focus` and the site defaults. */
+  display?: { wide?: FitRule; narrow?: FitRule };
 }
 
 interface YearData {
@@ -145,8 +147,8 @@ function toSlide(item: MediaItem): Slide | undefined {
     height,
     caption: [(item.title ?? '').trim(), monthYear(item.takenAt)].filter(Boolean).join(' · '),
     download: mediaUrl(item.original),
-    wide: centeredOn(siteConfig.display.wide[orientation], item.focus),
-    narrow: centeredOn(siteConfig.display.narrow[orientation], item.focus),
+    wide: item.display?.wide ?? centeredOn(siteConfig.display.wide[orientation], item.focus),
+    narrow: item.display?.narrow ?? centeredOn(siteConfig.display.narrow[orientation], item.focus),
   };
 }
 
