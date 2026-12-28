@@ -18,6 +18,7 @@ import sys
 from pathlib import Path
 
 import boto3
+from botocore.config import Config
 
 ROOT = Path(__file__).resolve().parent.parent
 FOLDERS = ["originals", "web", "thumb", "video", "poster"]
@@ -51,7 +52,11 @@ def main() -> int:
     s3 = boto3.client(
         "s3", endpoint_url=env["CLOUDFLARE_JURISDICTION_SPECIFIC_ENDPONT"].rstrip("/"),
         aws_access_key_id=env["CLOUDFLARE_S3_ACCESS_KEY"],
-        aws_secret_access_key=env["CLOUDFLARE_S3_SECRET_ACCESS_KEY"], region_name="auto")
+        aws_secret_access_key=env["CLOUDFLARE_S3_SECRET_ACCESS_KEY"], region_name="auto",
+        # R2 drops the connection on boto3's default streaming checksums for file uploads.
+        config=Config(request_checksum_calculation="when_required",
+                      response_checksum_validation="when_required",
+                      retries={"max_attempts": 5, "mode": "standard"}))
 
     existing = {}
     for page in s3.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=f"{year}/"):
