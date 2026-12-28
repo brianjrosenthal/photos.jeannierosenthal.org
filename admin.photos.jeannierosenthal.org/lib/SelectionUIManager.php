@@ -48,6 +48,11 @@ class SelectionUIManager
     <?php else: ?>
       All <?= $year ?> favorites: those <?= h($eligibleDescription) ?> first, then the rest, best first within each (Apple’s photo scores) · <a href="<?= h($poolUrl(self::POOL_ELIGIBLE)) ?>">show only those <?= h($eligibleDescription) ?></a>
     <?php endif; ?>
+    <?php if ($category['person_id'] !== null): ?>
+      <br>Items in the Family selection are not listed here: they are not repeated in a person’s section.
+    <?php else: ?>
+      <br>Adding an item to Family takes it out of each person’s section.
+    <?php endif; ?>
   </p>
   <?php if (!$candidates): ?>
     <p class="empty">No more candidates.</p>

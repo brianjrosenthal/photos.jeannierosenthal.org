@@ -12,6 +12,14 @@ class SelectionManagement
     /** How candidates are ranked: Apple's aesthetic score plus half its curation score. */
     private const RANK_SCORE_SQL = '(m.aesthetic_score + 0.5 * m.curation_score)';
 
+    /**
+     * SQL condition (on alias m): the item is in the Family selection of its year.
+     * Such an item is never shown again in a person's category.
+     */
+    private const IN_FAMILY_SELECTION_SQL =
+        'EXISTS (SELECT 1 FROM selections fs JOIN categories fc ON fc.id = fs.category_id
+                  WHERE fs.media_id = m.id AND fs.year = m.year AND fc.person_id IS NULL)';
+
     private const MEDIA_COLUMNS_SQL =
         "m.id, m.photos_uuid, m.year, m.kind, m.taken_at, m.width, m.height, m.duration_seconds, m.place, m.original_key, m.site_title,
          (SELECT GROUP_CONCAT(p.slug ORDER BY p.sort_order) FROM media_people mp JOIN people p ON p.id = mp.person_id
@@ -67,7 +75,8 @@ class SelectionManagement
      * Media of the year that is not selected for the category. Media showing
      * the category's person (for the family category: every person) comes
      * first, then everything else; best first within each group.
-     * $eligibleOnly drops the "everything else" group.
+     * $eligibleOnly drops the "everything else" group. For a person's category,
+     * items in the Family selection are left out.
      */
     public function listCandidateMedia(int $year, array $category, bool $eligibleOnly): array
     {
@@ -79,6 +88,7 @@ class SelectionManagement
                 FROM media m
                 WHERE m.year = :year
                   AND NOT EXISTS (SELECT 1 FROM selections s WHERE s.media_id = m.id AND s.year = m.year AND s.category_id = :category_id)
+                  ' . ($category['person_id'] === null ? '' : 'AND NOT ' . self::IN_FAMILY_SELECTION_SQL) . '
              ) candidates
              WHERE is_eligible = 1 OR :eligible_only = 0
              ORDER BY is_eligible DESC, score DESC, taken_at'
@@ -94,11 +104,24 @@ class SelectionManagement
         if ($selectedCount >= self::MAXIMUM_SELECTED_PER_CATEGORY && !$this->isMediaSelected($year, $categoryId, $mediaId)) {
             throw new InvalidArgumentException('This category already has ' . self::MAXIMUM_SELECTED_PER_CATEGORY . ' items for ' . $year . '. Remove one before adding another.');
         }
+        $isFamilyCategory = $this->isFamilyCategory($categoryId);
+        if (!$isFamilyCategory && $this->isMediaInFamilySelection($year, $mediaId)) {
+            throw new InvalidArgumentException('This item is already in the Family selection, so it is not repeated in a person\'s section.');
+        }
         $next = $this->pdo->prepare('SELECT COALESCE(MAX(position), 0) + 1 FROM selections WHERE year = ? AND category_id = ?');
         $next->execute([$year, $categoryId]);
         $statement = $this->pdo->prepare('INSERT IGNORE INTO selections (year, category_id, media_id, position) VALUES (?, ?, ?, ?)');
-        $statement->execute([$year, $categoryId, $mediaId, (int) $next->fetchColumn()]);
-        $this->activityLog->record($ctx, 'selection.add', 'media', $mediaId, ['year' => $year, 'category_id' => $categoryId]);
+        $this->pdo->beginTransaction();
+        try {
+            $statement->execute([$year, $categoryId, $mediaId, (int) $next->fetchColumn()]);
+            $removedFromPeople = $isFamilyCategory ? $this->removeFromPersonCategories($year, [$mediaId]) : 0;
+            $this->activityLog->record($ctx, 'selection.add', 'media', $mediaId,
+                ['year' => $year, 'category_id' => $categoryId, 'removed_from_person_categories' => $removedFromPeople]);
+            $this->pdo->commit();
+        } catch (Throwable $error) {
+            $this->pdo->rollBack();
+            throw $error;
+        }
     }
 
     public function removeMediaFromSelection(UserContext $ctx, int $year, int $categoryId, int $mediaId): void
@@ -141,7 +164,9 @@ class SelectionManagement
 
     /**
      * Throws away the category's current selection for the year and replaces it
-     * with the best eligible media, in chronological order.
+     * with the best eligible media, in chronological order. A person's category
+     * skips items in the Family selection; picking Family removes its items from
+     * every person's category.
      *
      * @return int how many items were selected
      */
@@ -151,6 +176,7 @@ class SelectionManagement
         $statement = $this->pdo->prepare(
             'SELECT m.id, m.kind, m.taken_at, ' . self::RANK_SCORE_SQL . ' AS score
              FROM media m WHERE m.year = :year AND ' . $this->eligibilitySql($category, $parameters)
+            . ($category['person_id'] === null ? '' : ' AND NOT ' . self::IN_FAMILY_SELECTION_SQL)
         );
         $statement->execute($parameters);
         $candidates = SelectionPicker::giveVideosMedianPhotoScore($statement->fetchAll());
@@ -164,7 +190,9 @@ class SelectionManagement
             foreach ($chosenIds as $index => $mediaId) {
                 $insert->execute([$year, $category['id'], $mediaId, $index + 1]);
             }
-            $this->activityLog->record($ctx, 'selection.auto_pick', 'category', (int) $category['id'], ['year' => $year, 'count' => count($chosenIds)]);
+            $removedFromPeople = $category['person_id'] === null ? $this->removeFromPersonCategories($year, $chosenIds) : 0;
+            $this->activityLog->record($ctx, 'selection.auto_pick', 'category', (int) $category['id'],
+                ['year' => $year, 'count' => count($chosenIds), 'removed_from_person_categories' => $removedFromPeople]);
             $this->pdo->commit();
         } catch (Throwable $error) {
             $this->pdo->rollBack();
@@ -229,6 +257,47 @@ class SelectionManagement
         }
         $parameters['person_id'] = (int) $category['person_id'];
         return 'EXISTS (SELECT 1 FROM media_people mp WHERE mp.media_id = m.id AND mp.person_id = :person_id)';
+    }
+
+    private function isFamilyCategory(int $categoryId): bool
+    {
+        $statement = $this->pdo->prepare('SELECT person_id FROM categories WHERE id = ?');
+        $statement->execute([$categoryId]);
+        $row = $statement->fetch();
+        if (!$row) {
+            throw new InvalidArgumentException("Unknown category $categoryId");
+        }
+        return $row['person_id'] === null;
+    }
+
+    private function isMediaInFamilySelection(int $year, int $mediaId): bool
+    {
+        $statement = $this->pdo->prepare(
+            'SELECT 1 FROM selections s JOIN categories c ON c.id = s.category_id
+             WHERE s.year = ? AND s.media_id = ? AND c.person_id IS NULL'
+        );
+        $statement->execute([$year, $mediaId]);
+        return (bool) $statement->fetchColumn();
+    }
+
+    /**
+     * Takes the items out of every person's category for the year.
+     *
+     * @param int[] $mediaIds
+     * @return int how many selections were removed
+     */
+    private function removeFromPersonCategories(int $year, array $mediaIds): int
+    {
+        if (!$mediaIds) {
+            return 0;
+        }
+        $placeholders = implode(',', array_fill(0, count($mediaIds), '?'));
+        $statement = $this->pdo->prepare(
+            "DELETE s FROM selections s JOIN categories c ON c.id = s.category_id
+             WHERE s.year = ? AND c.person_id IS NOT NULL AND s.media_id IN ($placeholders)"
+        );
+        $statement->execute([$year, ...array_map('intval', $mediaIds)]);
+        return $statement->rowCount();
     }
 
     private function isMediaSelected(int $year, int $categoryId, int $mediaId): bool
