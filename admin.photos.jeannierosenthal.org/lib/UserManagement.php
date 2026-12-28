@@ -53,6 +53,33 @@ class UserManagement
         return $userId;
     }
 
+    /**
+     * Lets the logged-in user replace their own password. The current password
+     * must be given, except in a super login (which never knew it).
+     *
+     * @throws InvalidArgumentException when the current password is wrong or the new one is weak
+     */
+    public function changeOwnPassword(UserContext $ctx, string $currentPassword, string $newPassword): void
+    {
+        if ($ctx->userId === null) {
+            throw new InvalidArgumentException('Only a logged-in user can change a password.');
+        }
+        $statement = $this->pdo->prepare('SELECT password_hash FROM users WHERE id = ?');
+        $statement->execute([$ctx->userId]);
+        $currentHash = $statement->fetchColumn();
+        if ($currentHash === false) {
+            throw new InvalidArgumentException('That user no longer exists.');
+        }
+        if (!$ctx->isSuperLogin && !password_verify($currentPassword, (string) $currentHash)) {
+            $this->activityLog->record($ctx, 'user.change_password_failed', 'user', $ctx->userId);
+            throw new InvalidArgumentException('The current password is not right.');
+        }
+        self::assertPasswordIsStrong($newPassword);
+        $this->pdo->prepare('UPDATE users SET password_hash = ? WHERE id = ?')
+            ->execute([password_hash($newPassword, PASSWORD_DEFAULT), $ctx->userId]);
+        $this->activityLog->record($ctx, 'user.change_password', 'user', $ctx->userId);
+    }
+
     public static function assertPasswordIsStrong(string $password): void
     {
         if (strlen($password) < self::MINIMUM_PASSWORD_LENGTH) {

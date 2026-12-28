@@ -25,7 +25,7 @@ class PageLayout
     <a href="/selections/index.php">Selections</a>
     <a href="/activity_log.php">Activity</a>
     <a href="<?= h((string) Config::get('public_site_url', '#')) ?>" target="_blank" rel="noopener">View site</a>
-    <span class="who"><?= h($ctx->displayName) ?><?= $ctx->isSuperLogin ? ' (super)' : '' ?></span>
+    <a class="who" href="/change_password.php" title="Change password"><?= h($ctx->displayName) ?><?= $ctx->isSuperLogin ? ' (super)' : '' ?></a>
     <form method="post" action="/logout.php"><?= Csrf::hiddenInput() ?><button class="link-button">Log out</button></form>
   </nav>
   <?php endif; ?>
