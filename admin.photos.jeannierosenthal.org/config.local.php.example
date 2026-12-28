@@ -1,0 +1,26 @@
+<?php
+// Copy to config.local.php (never committed) and fill in.
+// On the server the master copy lives in ~/deploy/photos.jeannierosenthal.org.secrets/admin.config.local.php
+return [
+    'db' => [
+        'host' => '127.0.0.1',
+        'name' => 'photos_jeannierosenthal',
+        'user' => 'photos_admin',
+        'password' => 'change-me',
+    ],
+
+    // Where thumbnails and web-sized media are served from (the R2 public URL),
+    // without a trailing slash. Local development: the export/ folder, e.g. '/media'.
+    'media_base_url' => 'https://media.example.org',
+
+    // Lets you log in as any user. Leave '' to disable.
+    'super_password' => '',
+
+    // Shell command run by the "Publish to site" button. It should regenerate
+    // www/src/data/site-data.json and rebuild the public site (the deploy script does both).
+    'publish_command' => '/home/brosenthal/deploy/photos.jeannierosenthal.org.sh',
+    'publish_log_file' => '/home/brosenthal/deploy/deploy.logs/photos.jeannierosenthal.org.deploy.log',
+
+    // Address of the public site, for the link in the admin header.
+    'public_site_url' => 'https://photos.jeannierosenthal.org',
+];

@@ -1,0 +1,247 @@
+<?php
+declare(strict_types=1);
+
+/** The ordered "best of" list for each year and category. */
+class SelectionManagement
+{
+    /** A candidate must be this far (in time) from every other auto-picked item. */
+    public const AUTO_PICK_MINIMUM_GAP_SECONDS = 120;
+    /** Most items a category can hold for one year (auto-pick and manual adds). */
+    public const MAXIMUM_SELECTED_PER_CATEGORY = 100;
+
+    /** How candidates are ranked: Apple's aesthetic score plus half its curation score. */
+    private const RANK_SCORE_SQL = '(m.aesthetic_score + 0.5 * m.curation_score)';
+
+    private const MEDIA_COLUMNS_SQL =
+        "m.id, m.photos_uuid, m.year, m.kind, m.taken_at, m.width, m.height, m.duration_seconds, m.place,
+         (SELECT GROUP_CONCAT(p.slug ORDER BY p.sort_order) FROM media_people mp JOIN people p ON p.id = mp.person_id
+           WHERE mp.media_id = m.id) AS people_slugs";
+
+    public function __construct(private PDO $pdo, private ActivityLog $activityLog)
+    {
+    }
+
+    public function listCategories(): array
+    {
+        return $this->pdo->query('SELECT id, slug, name, person_id FROM categories ORDER BY sort_order')->fetchAll();
+    }
+
+    public function listPeople(): array
+    {
+        return $this->pdo->query('SELECT id, slug, name FROM people ORDER BY sort_order')->fetchAll();
+    }
+
+    public function getCategoryBySlug(string $slug): array
+    {
+        $statement = $this->pdo->prepare('SELECT id, slug, name, person_id FROM categories WHERE slug = ?');
+        $statement->execute([$slug]);
+        $category = $statement->fetch();
+        if (!$category) {
+            throw new InvalidArgumentException("Unknown category '$slug'");
+        }
+        return $category;
+    }
+
+    /** @return array<int,int> category id => number of selected items, for one year */
+    public function countSelectedByCategory(int $year): array
+    {
+        $statement = $this->pdo->prepare('SELECT category_id, COUNT(*) FROM selections WHERE year = ? GROUP BY category_id');
+        $statement->execute([$year]);
+        return array_map('intval', $statement->fetchAll(PDO::FETCH_KEY_PAIR));
+    }
+
+    /** Selected media for a year + category, in display order. */
+    public function listSelectedMedia(int $year, int $categoryId): array
+    {
+        $statement = $this->pdo->prepare(
+            'SELECT ' . self::MEDIA_COLUMNS_SQL . ', s.position
+             FROM selections s JOIN media m ON m.id = s.media_id
+             WHERE s.year = ? AND s.category_id = ?
+             ORDER BY s.position, s.id'
+        );
+        $statement->execute([$year, $categoryId]);
+        return $statement->fetchAll();
+    }
+
+    /**
+     * Media of the year that is not selected for the category. Media showing
+     * the category's person (for the family category: every person) comes
+     * first, then everything else; best first within each group.
+     * $eligibleOnly drops the "everything else" group.
+     */
+    public function listCandidateMedia(int $year, array $category, bool $eligibleOnly): array
+    {
+        $parameters = ['year' => $year, 'category_id' => $category['id'], 'eligible_only' => $eligibleOnly ? 1 : 0];
+        $eligibility = $this->eligibilitySql($category, $parameters);
+        $statement = $this->pdo->prepare(
+            'SELECT * FROM (
+                SELECT ' . self::MEDIA_COLUMNS_SQL . ', ' . self::RANK_SCORE_SQL . ' AS score, (' . $eligibility . ') AS is_eligible
+                FROM media m
+                WHERE m.year = :year
+                  AND NOT EXISTS (SELECT 1 FROM selections s WHERE s.media_id = m.id AND s.year = m.year AND s.category_id = :category_id)
+             ) candidates
+             WHERE is_eligible = 1 OR :eligible_only = 0
+             ORDER BY is_eligible DESC, score DESC, taken_at'
+        );
+        $statement->execute($parameters);
+        return $statement->fetchAll();
+    }
+
+    public function addMediaToSelection(UserContext $ctx, int $year, int $categoryId, int $mediaId): void
+    {
+        $this->assertMediaBelongsToYear($mediaId, $year);
+        $selectedCount = $this->countSelectedByCategory($year)[$categoryId] ?? 0;
+        if ($selectedCount >= self::MAXIMUM_SELECTED_PER_CATEGORY && !$this->isMediaSelected($year, $categoryId, $mediaId)) {
+            throw new InvalidArgumentException('This category already has ' . self::MAXIMUM_SELECTED_PER_CATEGORY . ' items for ' . $year . '. Remove one before adding another.');
+        }
+        $next = $this->pdo->prepare('SELECT COALESCE(MAX(position), 0) + 1 FROM selections WHERE year = ? AND category_id = ?');
+        $next->execute([$year, $categoryId]);
+        $statement = $this->pdo->prepare('INSERT IGNORE INTO selections (year, category_id, media_id, position) VALUES (?, ?, ?, ?)');
+        $statement->execute([$year, $categoryId, $mediaId, (int) $next->fetchColumn()]);
+        $this->activityLog->record($ctx, 'selection.add', 'media', $mediaId, ['year' => $year, 'category_id' => $categoryId]);
+    }
+
+    public function removeMediaFromSelection(UserContext $ctx, int $year, int $categoryId, int $mediaId): void
+    {
+        $statement = $this->pdo->prepare('DELETE FROM selections WHERE year = ? AND category_id = ? AND media_id = ?');
+        $statement->execute([$year, $categoryId, $mediaId]);
+        $this->activityLog->record($ctx, 'selection.remove', 'media', $mediaId, ['year' => $year, 'category_id' => $categoryId]);
+    }
+
+    /**
+     * Sets the display order. $orderedMediaIds must be exactly the currently
+     * selected media, in the new order.
+     *
+     * @param int[] $orderedMediaIds
+     */
+    public function reorderSelection(UserContext $ctx, int $year, int $categoryId, array $orderedMediaIds): void
+    {
+        $current = array_map('intval', array_column($this->listSelectedMedia($year, $categoryId), 'id'));
+        $requested = array_values(array_map('intval', $orderedMediaIds));
+        $sortedCurrent = $current;
+        $sortedRequested = $requested;
+        sort($sortedCurrent);
+        sort($sortedRequested);
+        if ($sortedCurrent !== $sortedRequested) {
+            throw new InvalidArgumentException('The selection changed in another window. Reload the page and try again.');
+        }
+        $update = $this->pdo->prepare('UPDATE selections SET position = ? WHERE year = ? AND category_id = ? AND media_id = ?');
+        $this->pdo->beginTransaction();
+        try {
+            foreach ($requested as $index => $mediaId) {
+                $update->execute([$index + 1, $year, $categoryId, $mediaId]);
+            }
+            $this->activityLog->record($ctx, 'selection.reorder', 'category', $categoryId, ['year' => $year, 'count' => count($requested)]);
+            $this->pdo->commit();
+        } catch (Throwable $error) {
+            $this->pdo->rollBack();
+            throw $error;
+        }
+    }
+
+    /**
+     * Throws away the category's current selection for the year and replaces it
+     * with the best eligible media, in chronological order.
+     *
+     * @return int how many items were selected
+     */
+    public function replaceSelectionWithBestCandidates(UserContext $ctx, int $year, array $category, int $limit = self::MAXIMUM_SELECTED_PER_CATEGORY): int
+    {
+        $parameters = ['year' => $year];
+        $statement = $this->pdo->prepare(
+            'SELECT m.id, m.kind, m.taken_at, ' . self::RANK_SCORE_SQL . ' AS score
+             FROM media m WHERE m.year = :year AND ' . $this->eligibilitySql($category, $parameters)
+        );
+        $statement->execute($parameters);
+        $candidates = SelectionPicker::giveVideosMedianPhotoScore($statement->fetchAll());
+        $chosenIds = SelectionPicker::pickBestSpreadOverTime($candidates, $limit, self::AUTO_PICK_MINIMUM_GAP_SECONDS);
+
+        $delete = $this->pdo->prepare('DELETE FROM selections WHERE year = ? AND category_id = ?');
+        $insert = $this->pdo->prepare('INSERT INTO selections (year, category_id, media_id, position) VALUES (?, ?, ?, ?)');
+        $this->pdo->beginTransaction();
+        try {
+            $delete->execute([$year, $category['id']]);
+            foreach ($chosenIds as $index => $mediaId) {
+                $insert->execute([$year, $category['id'], $mediaId, $index + 1]);
+            }
+            $this->activityLog->record($ctx, 'selection.auto_pick', 'category', (int) $category['id'], ['year' => $year, 'count' => count($chosenIds)]);
+            $this->pdo->commit();
+        } catch (Throwable $error) {
+            $this->pdo->rollBack();
+            throw $error;
+        }
+        return count($chosenIds);
+    }
+
+    /**
+     * Everything the public Astro site needs, in the shape of www/src/data/site-data.json.
+     */
+    public function buildPublicSiteData(): array
+    {
+        $categories = $this->listCategories();
+        $years = array_map('intval', $this->pdo->query('SELECT DISTINCT year FROM selections ORDER BY year DESC')->fetchAll(PDO::FETCH_COLUMN));
+        $yearEntries = [];
+        foreach ($years as $year) {
+            $byCategory = [];
+            foreach ($categories as $category) {
+                $byCategory[$category['slug']] = array_map(
+                    [self::class, 'toPublicMediaItem'],
+                    $this->listSelectedMedia($year, (int) $category['id'])
+                );
+            }
+            $yearEntries[] = ['year' => $year, 'categories' => $byCategory];
+        }
+        return [
+            'generatedAt' => gmdate('Y-m-d\TH:i:s\Z'),
+            'people' => array_map(fn (array $p) => ['slug' => $p['slug'], 'name' => $p['name']], $this->listPeople()),
+            'years' => $yearEntries,
+        ];
+    }
+
+    private static function toPublicMediaItem(array $media): array
+    {
+        $year = (int) $media['year'];
+        $uuid = $media['photos_uuid'];
+        $item = [
+            'uuid' => $uuid,
+            'kind' => $media['kind'],
+            'width' => (int) $media['width'],
+            'height' => (int) $media['height'],
+            'src' => MediaPaths::displayPath($year, $uuid, $media['kind']),
+            'thumb' => MediaPaths::thumbnailPath($year, $uuid),
+            'takenAt' => str_replace(' ', 'T', $media['taken_at']),
+            'people' => $media['people_slugs'] ? explode(',', $media['people_slugs']) : [],
+        ];
+        if ($media['kind'] === 'video') {
+            $item['poster'] = MediaPaths::posterPath($year, $uuid);
+            $item['duration'] = (float) $media['duration_seconds'];
+        }
+        return $item;
+    }
+
+    /** SQL condition (on alias m) for "this media belongs in this category"; adds its parameters. */
+    private function eligibilitySql(array $category, array &$parameters): string
+    {
+        if ($category['person_id'] === null) {
+            return '(SELECT COUNT(*) FROM media_people mp WHERE mp.media_id = m.id) = (SELECT COUNT(*) FROM people)';
+        }
+        $parameters['person_id'] = (int) $category['person_id'];
+        return 'EXISTS (SELECT 1 FROM media_people mp WHERE mp.media_id = m.id AND mp.person_id = :person_id)';
+    }
+
+    private function isMediaSelected(int $year, int $categoryId, int $mediaId): bool
+    {
+        $statement = $this->pdo->prepare('SELECT 1 FROM selections WHERE year = ? AND category_id = ? AND media_id = ?');
+        $statement->execute([$year, $categoryId, $mediaId]);
+        return (bool) $statement->fetchColumn();
+    }
+
+    private function assertMediaBelongsToYear(int $mediaId, int $year): void
+    {
+        $statement = $this->pdo->prepare('SELECT 1 FROM media WHERE id = ? AND year = ?');
+        $statement->execute([$mediaId, $year]);
+        if (!$statement->fetchColumn()) {
+            throw new InvalidArgumentException("Media $mediaId is not a $year item.");
+        }
+    }
+}

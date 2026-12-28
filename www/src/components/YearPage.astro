@@ -1,0 +1,31 @@
+---
+/** One slideshow page: a category (Family or a person) of one year. */
+import BaseLayout from '../layouts/BaseLayout.astro';
+import Header from './Header.astro';
+import Slideshow from './Slideshow.astro';
+import { siteConfig } from '../data/siteConfig';
+import { FAMILY, categoryName, slidesFor } from '../data/siteData';
+
+interface Props {
+  year?: number;
+  category?: string;
+  /** Override the <title> (the homepage uses the bare site name). */
+  title?: string;
+}
+
+const { year, category = FAMILY, title } = Astro.props;
+const slides = slidesFor(year, category);
+const pageTitle = title
+  ?? [year, category === FAMILY ? undefined : categoryName(category), siteConfig.siteName].filter(Boolean).join(' · ');
+---
+
+<BaseLayout title={pageTitle}>
+  <Header year={year} category={year === undefined ? undefined : category} />
+  {slides.length > 0
+    ? <Slideshow slides={slides} />
+    : (
+      <main class="empty-stage">
+        <p>{siteConfig.emptyText}</p>
+      </main>
+    )}
+</BaseLayout>

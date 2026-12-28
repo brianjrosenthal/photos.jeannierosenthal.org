@@ -1,0 +1,26 @@
+*.sw*
+# build output
+dist/
+
+# generated types
+.astro/
+
+# dependencies
+node_modules/
+
+# logs
+npm-debug.log*
+
+# environment variables
+.env
+.env.production
+
+# Local media (a symlink to ../export for dev; production media lives in R2).
+public/media
+
+# macOS-specific files
+.DS_Store
+
+# webhook secret + server paths (lives next to gitwebhook.php on the server)
+config.local.php
+public/config.local.php

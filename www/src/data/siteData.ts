@@ -1,0 +1,138 @@
+/**
+ * Typed access to site-data.json, which is generated from the admin database
+ * (never edit it by hand). Everything here tolerates missing years, missing
+ * categories and empty arrays.
+ */
+import raw from './site-data.json';
+import { siteConfig } from './siteConfig';
+
+export type Fit = 'cover' | 'contain' | 'height' | 'width';
+
+/** How a piece of media is fitted into the stage. See siteConfig.display. */
+export interface FitRule {
+  fit?: Fit;
+  scale?: number;
+  centerX?: number;
+  centerY?: number;
+  alignX?: 'left' | 'center' | 'right';
+  alignY?: 'top' | 'center' | 'bottom';
+}
+
+export interface Person {
+  slug: string;
+  name: string;
+}
+
+/** One entry of a category array in site-data.json. */
+export interface MediaItem {
+  uuid: string;
+  kind: 'photo' | 'video';
+  width: number;
+  height: number;
+  /** Path under the media base: the web JPEG, or the MP4 for videos. */
+  src: string;
+  thumb?: string;
+  /** Videos only. */
+  poster?: string;
+  /** Local time without a zone, e.g. "2026-07-04T15:21:00". */
+  takenAt?: string;
+  /** Videos only, seconds. */
+  duration?: number;
+  people?: string[];
+}
+
+interface YearData {
+  year: number;
+  categories?: Record<string, MediaItem[] | undefined>;
+}
+
+interface SiteData {
+  generatedAt?: string;
+  people?: Person[];
+  years?: YearData[];
+}
+
+/** A MediaItem resolved for the slideshow. */
+export interface Slide {
+  key: string;
+  type: 'video' | 'image';
+  src: string;
+  poster?: string;
+  width: number;
+  height: number;
+  /** e.g. "July 2026"; empty when the date is unknown. */
+  caption: string;
+  wide: FitRule;
+  narrow: FitRule;
+}
+
+const data = raw as unknown as SiteData;
+
+/** The category key of the all-family slideshow. */
+export const FAMILY = 'family';
+
+export const people: Person[] = (data.people ?? []).filter((p) => p?.slug && p.slug !== FAMILY);
+
+const yearData: YearData[] = (data.years ?? [])
+  .filter((y) => Number.isInteger(y?.year))
+  .sort((a, b) => b.year - a.year);
+
+/** Every year in the data, newest first. */
+export const years: number[] = yearData.map((y) => y.year);
+
+export const latestYear: number | undefined = years[0];
+
+/** The years shown in the header menu. */
+export const menuYears: number[] = years.slice(0, siteConfig.menuYears);
+
+/** The older years, listed on /previous/. */
+export const previousYears: number[] = years.slice(siteConfig.menuYears);
+
+export const yearUrl = (year: number) => `/${year}/`;
+export const categoryUrl = (year: number, category: string) =>
+  category === FAMILY ? yearUrl(year) : `/${year}/${category}/`;
+
+/** Filter entries: Family first, then each person. */
+export const categories: { slug: string; name: string }[] = [
+  { slug: FAMILY, name: siteConfig.familyLabel },
+  ...people,
+];
+
+export const categoryName = (slug: string) => categories.find((c) => c.slug === slug)?.name ?? slug;
+
+const mediaUrl = (path?: string) => (path ? `${siteConfig.mediaBase}/${path.replace(/^\/+/, '')}` : undefined);
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/** "2026-07-04T15:21:00" → "July 2026". Read from the string, so no time-zone shifts. */
+export function monthYear(takenAt?: string): string {
+  const m = /^(\d{4})-(\d{2})/.exec(takenAt ?? '');
+  if (!m) return '';
+  const month = MONTHS[Number(m[2]) - 1];
+  return month ? `${month} ${m[1]}` : m[1];
+}
+
+function toSlide(item: MediaItem): Slide | undefined {
+  if (!item?.src) return undefined;
+  const type = item.kind === 'video' ? 'video' : 'image';
+  const width = Number(item.width) || 0;
+  const height = Number(item.height) || 0;
+  const orientation = height > width ? 'portrait' : 'landscape';
+  return {
+    key: item.uuid,
+    type,
+    src: mediaUrl(item.src)!,
+    poster: type === 'video' ? mediaUrl(item.poster) : undefined,
+    width,
+    height,
+    caption: monthYear(item.takenAt),
+    wide: siteConfig.display.wide[orientation],
+    narrow: siteConfig.display.narrow[orientation],
+  };
+}
+
+/** Slides of one category of one year, in display order. Empty when there are none. */
+export function slidesFor(year: number | undefined, category: string = FAMILY): Slide[] {
+  const items = yearData.find((y) => y.year === year)?.categories?.[category] ?? [];
+  return items.map(toSlide).filter((s): s is Slide => Boolean(s));
+}

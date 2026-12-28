@@ -1,0 +1,13 @@
+---
+// /2026/ = that year's Family slideshow.
+import YearPage from '../../components/YearPage.astro';
+import { years } from '../../data/siteData';
+
+export function getStaticPaths() {
+  return years.map((year) => ({ params: { year: String(year) }, props: { year } }));
+}
+
+const { year } = Astro.props;
+---
+
+<YearPage year={year} />

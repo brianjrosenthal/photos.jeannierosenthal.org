@@ -1,0 +1,14 @@
+<?php
+// Copy to config.local.php next to gitwebhook.php in the web root on the
+// server and fill in. Never commit the filled-in copy. (A deploy that replaces
+// the web root must put this file back.)
+return [
+    // Same value as the "Secret" field of the GitHub webhook.
+    'webhook_secret' => 'change-me',
+
+    // Script the webhook runs on each push, and where it logs. Absolute paths
+    // under the site user's home. deploy_script may be omitted: it defaults to
+    // ~/deploy/photos.jeannierosenthal.org.sh of the user PHP runs as.
+    'deploy_script'  => '/home/brosenthal/deploy/photos.jeannierosenthal.org.sh',
+    'log_file'       => '/home/brosenthal/deploy/photos.jeannierosenthal.org.deploy.log',
+];

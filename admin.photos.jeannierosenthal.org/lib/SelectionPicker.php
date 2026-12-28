@@ -1,0 +1,65 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * Chooses the "best of" items from a pool of candidates. Pure logic, no database.
+ */
+class SelectionPicker
+{
+    /**
+     * Takes the highest-scoring candidates, skipping any taken within
+     * $minimumGapSeconds of one already chosen (near-duplicates from the same
+     * moment), and returns the chosen ids in chronological order.
+     *
+     * @param array<int, array{id:int, taken_at:string, score:float}> $candidates
+     * @return int[] media ids, oldest first
+     */
+    public static function pickBestSpreadOverTime(array $candidates, int $limit, int $minimumGapSeconds): array
+    {
+        usort($candidates, fn (array $a, array $b) => [$b['score'], $a['id']] <=> [$a['score'], $b['id']]);
+
+        $chosen = [];
+        foreach ($candidates as $candidate) {
+            if (count($chosen) >= $limit) {
+                break;
+            }
+            $time = strtotime($candidate['taken_at']);
+            foreach ($chosen as $kept) {
+                if (abs($kept['time'] - $time) < $minimumGapSeconds) {
+                    continue 2;
+                }
+            }
+            $chosen[] = ['id' => (int) $candidate['id'], 'time' => $time];
+        }
+
+        usort($chosen, fn (array $a, array $b) => [$a['time'], $a['id']] <=> [$b['time'], $b['id']]);
+        return array_column($chosen, 'id');
+    }
+
+    /**
+     * Photos has no aesthetic score for videos, so give each video the median
+     * photo score: videos then compete in the middle of the pack instead of last.
+     *
+     * @param array<int, array{id:int, kind:string, taken_at:string, score:float}> $candidates
+     */
+    public static function giveVideosMedianPhotoScore(array $candidates): array
+    {
+        $photoScores = [];
+        foreach ($candidates as $candidate) {
+            if ($candidate['kind'] === 'photo') {
+                $photoScores[] = (float) $candidate['score'];
+            }
+        }
+        if (!$photoScores) {
+            return $candidates;
+        }
+        sort($photoScores);
+        $median = $photoScores[intdiv(count($photoScores), 2)];
+        foreach ($candidates as &$candidate) {
+            if ($candidate['kind'] === 'video') {
+                $candidate['score'] = $median;
+            }
+        }
+        return $candidates;
+    }
+}

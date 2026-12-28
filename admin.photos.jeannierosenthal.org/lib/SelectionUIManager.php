@@ -1,0 +1,91 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * Renders the selection board (selected items + candidates). Used by the page
+ * and by the AJAX endpoints, which return this same fragment after each change.
+ */
+class SelectionUIManager
+{
+    public const POOL_ELIGIBLE = 'eligible';
+    public const POOL_ALL = 'all';
+
+    public function __construct(private SelectionManagement $selections, private string $mediaBaseUrl)
+    {
+    }
+
+    public static function normalizePool(?string $pool): string
+    {
+        return $pool === self::POOL_ELIGIBLE ? self::POOL_ELIGIBLE : self::POOL_ALL;
+    }
+
+    public function renderBoard(int $year, array $category, string $pool): string
+    {
+        $selected = $this->selections->listSelectedMedia($year, (int) $category['id']);
+        $candidates = $this->selections->listCandidateMedia($year, $category, $pool === self::POOL_ELIGIBLE);
+        $eligibleDescription = $category['person_id'] === null ? 'with all five of you' : 'with ' . $category['name'];
+        $poolUrl = fn (string $p) => '/selections/index.php?' . http_build_query(['year' => $year, 'category' => $category['slug'], 'pool' => $p]);
+
+        ob_start(); ?>
+<section class="board-section">
+  <h2>Selected <span class="count"><?= count($selected) ?></span></h2>
+  <p class="hint">Shown on the site in this order. Drag to reorder; × removes. Click a picture to enlarge.</p>
+  <?php if (!$selected): ?>
+    <p class="empty">Nothing selected yet. Add from the candidates below, or use “Auto-pick the best”.</p>
+  <?php endif; ?>
+  <ol class="media-grid selected-grid" id="selected-grid">
+    <?php foreach ($selected as $index => $media): ?>
+      <?= $this->renderTile($media, 'remove', $index + 1) ?>
+    <?php endforeach; ?>
+  </ol>
+</section>
+
+<section class="board-section">
+  <h2>Candidates <span class="count"><?= count($candidates) ?></span></h2>
+  <p class="hint">
+    <?php if ($pool === self::POOL_ELIGIBLE): ?>
+      Only favorites <?= h($eligibleDescription) ?>, best first (Apple’s photo scores) · <a href="<?= h($poolUrl(self::POOL_ALL)) ?>">show all <?= $year ?> favorites</a>
+    <?php else: ?>
+      All <?= $year ?> favorites: those <?= h($eligibleDescription) ?> first, then the rest, best first within each (Apple’s photo scores) · <a href="<?= h($poolUrl(self::POOL_ELIGIBLE)) ?>">show only those <?= h($eligibleDescription) ?></a>
+    <?php endif; ?>
+  </p>
+  <?php if (!$candidates): ?>
+    <p class="empty">No more candidates.</p>
+  <?php endif; ?>
+  <ul class="media-grid candidate-grid">
+    <?php foreach ($candidates as $media): ?>
+      <?= $this->renderTile($media, 'add', null) ?>
+    <?php endforeach; ?>
+  </ul>
+</section>
+<?php
+        return ob_get_clean();
+    }
+
+    private function renderTile(array $media, string $action, ?int $position): string
+    {
+        $year = (int) $media['year'];
+        $uuid = $media['photos_uuid'];
+        $thumb = $this->mediaBaseUrl . '/' . MediaPaths::thumbnailPath($year, $uuid);
+        $full = $this->mediaBaseUrl . '/' . MediaPaths::displayPath($year, $uuid, $media['kind']);
+        $people = $media['people_slugs'] ? str_replace(',', ', ', ucwords($media['people_slugs'], ',')) : 'no family tagged';
+        $date = date('M j', strtotime($media['taken_at']));
+        $isVideo = $media['kind'] === 'video';
+
+        ob_start(); ?>
+<li class="tile" data-media-id="<?= (int) $media['id'] ?>" <?= $action === 'remove' ? 'draggable="true"' : '' ?>>
+  <button type="button" class="tile-image" data-preview="<?= h($full) ?>" data-kind="<?= h($media['kind']) ?>" title="<?= h($people) ?>">
+    <img src="<?= h($thumb) ?>" alt="" loading="lazy" draggable="false">
+    <?php if ($isVideo): ?><span class="badge">▶ <?= (int) round((float) $media['duration_seconds']) ?>s</span><?php endif; ?>
+    <?php if ($position !== null): ?><span class="position"><?= $position ?></span><?php endif; ?>
+  </button>
+  <div class="tile-meta">
+    <span><?= h($date) ?> · <?= h($people) ?></span>
+    <button type="button" class="tile-action tile-<?= $action ?>" data-action="<?= $action ?>"
+            aria-label="<?= $action === 'add' ? 'Add to selection' : 'Remove from selection' ?>"><?= $action === 'add' ? '+' : '×' ?></button>
+  </div>
+</li>
+<?php
+        return ob_get_clean();
+    }
+}

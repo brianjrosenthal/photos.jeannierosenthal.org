@@ -1,0 +1,21 @@
+---
+// Every year older than the ones in the header menu.
+import BaseLayout from '../layouts/BaseLayout.astro';
+import Header from '../components/Header.astro';
+import { siteConfig } from '../data/siteConfig';
+import { previousYears, yearUrl } from '../data/siteData';
+---
+
+<BaseLayout title={`Previous years · ${siteConfig.siteName}`} bodyClass="page-list">
+  <Header previous />
+  <main class="year-list">
+    <h1 class="section-title">Previous years</h1>
+    {previousYears.length > 0
+      ? (
+        <ul>
+          {previousYears.map((y) => <li><a href={yearUrl(y)}>{y}</a></li>)}
+        </ul>
+      )
+      : <p class="year-list-empty">No earlier years yet.</p>}
+  </main>
+</BaseLayout>

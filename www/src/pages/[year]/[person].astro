@@ -1,0 +1,15 @@
+---
+// /2026/lilly/ = one person's slideshow for that year.
+import YearPage from '../../components/YearPage.astro';
+import { years, people } from '../../data/siteData';
+
+export function getStaticPaths() {
+  return years.flatMap((year) =>
+    people.map((p) => ({ params: { year: String(year), person: p.slug }, props: { year, person: p.slug } })),
+  );
+}
+
+const { year, person } = Astro.props;
+---
+
+<YearPage year={year} category={person} />

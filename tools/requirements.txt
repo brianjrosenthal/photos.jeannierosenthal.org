@@ -1,0 +1,4 @@
+osxphotos
+pillow
+pillow-heif
+boto3

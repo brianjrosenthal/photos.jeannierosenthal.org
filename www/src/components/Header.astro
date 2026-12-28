@@ -1,0 +1,57 @@
+---
+/**
+ * Site title + the year menu (newest first, then "Previous" when there are
+ * more years than fit), and under it the Family / person filter for the
+ * current year. Everything is a plain link.
+ */
+import { siteConfig } from '../data/siteConfig';
+import { menuYears, previousYears, categories, yearUrl, categoryUrl } from '../data/siteData';
+
+interface Props {
+  /** The year being shown (marks the menu entry and scopes the filter). */
+  year?: number;
+  /** The category being shown; omit to leave the filter out. */
+  category?: string;
+  /** Mark "Previous" as current. */
+  previous?: boolean;
+}
+
+const { year, category, previous = false } = Astro.props;
+const inPrevious = previous || (year !== undefined && previousYears.includes(year));
+---
+
+<header class="site-header">
+  <a href="/" class="site-title">{siteConfig.siteName}</a>
+  <nav aria-label="Years">
+    <button class="nav-toggle" id="nav-toggle" aria-label="Toggle navigation" aria-expanded="false" aria-controls="nav-menu">&#9776;</button>
+    <ul class="nav-menu" id="nav-menu">
+      {menuYears.map((y) => (
+        <li><a href={yearUrl(y)} aria-current={y === year ? 'page' : undefined}>{y}</a></li>
+      ))}
+      {previousYears.length > 0 && (
+        <li><a href="/previous/" aria-current={inPrevious ? 'page' : undefined}>Previous</a></li>
+      )}
+    </ul>
+  </nav>
+</header>
+
+{year !== undefined && category !== undefined && (
+  <nav class="filter" aria-label={`Who is in the ${year} photos`}>
+    <ul>
+      {categories.map((c) => (
+        <li><a href={categoryUrl(year, c.slug)} aria-current={c.slug === category ? 'page' : undefined}>{c.name}</a></li>
+      ))}
+    </ul>
+  </nav>
+)}
+
+<script>
+  const toggle = document.getElementById('nav-toggle');
+  const navMenu = document.getElementById('nav-menu');
+  if (toggle && navMenu) {
+    toggle.addEventListener('click', () => {
+      const open = navMenu.classList.toggle('open');
+      toggle.setAttribute('aria-expanded', String(open));
+    });
+  }
+</script>

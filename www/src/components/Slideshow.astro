@@ -1,0 +1,629 @@
+---
+/**
+ * Full-bleed photo/video slideshow (simplified from lillyrosenthal.com).
+ *
+ * - Videos autoplay muted and advance when they end; photos stay for
+ *   siteConfig.imageDuration seconds (counted from when the photo has loaded).
+ * - Media is sized by a focal-point fit (see siteConfig.display): each slide
+ *   carries its `wide` and `narrow` FitRules, and layoutMedia() below
+ *   positions the <video>/<img> so the chosen centerX/centerY sits at the
+ *   middle of the stage, clamped so no gap shows.
+ * - Only the current and the next slide load their media: every other
+ *   <img>/<video> has just data-src (and data-poster) until it is needed.
+ * - Floating controls: sound on/off (persisted in localStorage) and
+ *   pause/play, shown for videos.
+ * - Prev/next arrows, keyboard arrows, swipe, hold-to-pause on photos.
+ * - Bottom left: the photo's month and a "3 / 27" counter.
+ */
+import type { Slide } from '../data/siteData';
+import { siteConfig } from '../data/siteConfig';
+
+interface Props {
+  slides: Slide[];
+}
+
+const { slides } = Astro.props;
+const first = slides[0];
+const hasVideo = slides.some((s) => s.type === 'video');
+const counter = (i: number) => (slides.length > 1 ? `${i + 1} / ${slides.length}` : '');
+
+// Viewport-dependent rules live here (not in global.css) so siteConfig is the
+// single source of truth.
+const inlineCss = `
+  .slideshow { height: ${siteConfig.stage.wide.height}; }
+  @media not all and ${siteConfig.wideQuery} { .slideshow { height: ${siteConfig.stage.narrow.height}; } }
+`;
+---
+
+<style is:inline set:html={inlineCss}></style>
+
+<div class="slideshow-wrapper">
+  <div
+    class="slideshow"
+    id="slideshow"
+    data-wide-query={siteConfig.wideQuery}
+    data-image-duration={siteConfig.imageDuration}
+    data-transition-duration={siteConfig.transitionDuration}
+    data-sound-key={siteConfig.soundStorageKey}
+    style={`background: ${siteConfig.backgroundColor};`}
+  >
+    {slides.map((slide, index) => (
+      <div
+        class={`slide${index === 0 ? ' active' : ''}`}
+        data-key={slide.key}
+        data-type={slide.type}
+        data-caption={slide.caption}
+        data-width={slide.width || ''}
+        data-height={slide.height || ''}
+        data-fit={JSON.stringify({ wide: slide.wide, narrow: slide.narrow })}
+        style={`background-color: ${siteConfig.backgroundColor};`}
+      >
+        {slide.type === 'video' ? (
+          <video
+            class="media"
+            muted
+            playsinline
+            webkit-playsinline
+            preload={index === 0 ? 'auto' : 'none'}
+            poster={index === 0 ? slide.poster : undefined}
+            src={index === 0 ? slide.src : undefined}
+            data-poster={slide.poster}
+            data-src={slide.src}
+            width={slide.width || undefined}
+            height={slide.height || undefined}
+            aria-label={slide.caption ? `Video, ${slide.caption}` : 'Video'}
+          />
+        ) : (
+          <img
+            class="media"
+            src={index === 0 ? slide.src : undefined}
+            data-src={slide.src}
+            alt=""
+            decoding="async"
+            fetchpriority={index === 0 ? 'high' : undefined}
+            width={slide.width || undefined}
+            height={slide.height || undefined}
+          />
+        )}
+      </div>
+    ))}
+
+    <div class="slide-title" id="slide-title" aria-live="off">
+      <span class="slide-title-text">{first.caption}</span>
+      <span class="slide-title-count">{counter(0)}</span>
+    </div>
+
+    {slides.length > 1 && (
+      <>
+        <button class="slide-arrow prev" id="slide-prev" aria-label="Previous">&lt;</button>
+        <button class="slide-arrow next" id="slide-next" aria-label="Next">&gt;</button>
+      </>
+    )}
+
+    {hasVideo && (
+      <div class="player-controls">
+        <span class="sound-hint" id="sound-hint" hidden>Tap for sound</span>
+        <button class="player-btn" id="sound-toggle" type="button" aria-label="Turn sound on" aria-pressed="false" hidden={first.type !== 'video'}>
+          <svg class="icon-off" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M3 9v6h4l5 5V4L7 9H3z"/>
+            <path d="M20.6 9.4 19.2 8l-2.5 2.5L14.2 8l-1.4 1.4 2.5 2.6-2.5 2.6 1.4 1.4 2.5-2.5 2.5 2.5 1.4-1.4-2.5-2.6z"/>
+          </svg>
+          <svg class="icon-on" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M3 9v6h4l5 5V4L7 9H3z"/>
+            <path d="M16.5 12a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4z"/>
+            <path d="M14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/>
+          </svg>
+        </button>
+        <button class="player-btn" id="play-toggle" type="button" aria-label="Pause" hidden={first.type !== 'video'}>
+          <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+          <svg class="icon-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>
+        </button>
+      </div>
+    )}
+  </div>
+</div>
+
+<script>
+  (function () {
+    const showEl = document.getElementById('slideshow');
+    if (!showEl) return;
+    const slides = Array.from(showEl.querySelectorAll<HTMLElement>('.slide'));
+    if (!slides.length) return;
+
+    const cfg = {
+      wideQuery: showEl.dataset.wideQuery || '(min-aspect-ratio: 1/1)',
+      imageDurationMs: (Number(showEl.dataset.imageDuration) || 6) * 1000,
+      fadeMs: Math.max(0, Number(showEl.dataset.transitionDuration ?? 0.8) || 0) * 1000,
+      soundKey: showEl.dataset.soundKey || 'rfp-sound',
+    };
+
+    const prevBtn = document.getElementById('slide-prev');
+    const nextBtn = document.getElementById('slide-next');
+    const titleEl = document.getElementById('slide-title') as HTMLElement | null;
+    const titleText = titleEl?.querySelector('.slide-title-text') as HTMLElement | null;
+    const titleCount = titleEl?.querySelector('.slide-title-count') as HTMLElement | null;
+    const soundBtn = document.getElementById('sound-toggle') as HTMLButtonElement | null;
+    const soundHint = document.getElementById('sound-hint') as HTMLElement | null;
+    const playBtn = document.getElementById('play-toggle') as HTMLButtonElement | null;
+    const wideMQ = window.matchMedia(cfg.wideQuery);
+
+    let current = 0;
+    let imageTimer: number | undefined;
+    let isAnimating = false;
+    let wasDrag = false;
+    let userPaused = false;        // the visitor pressed pause
+    let soundBlocked = false;      // sound is "on" but the browser refused unmuted autoplay
+    let soundEverPlayed = false;   // an unmuted play() has succeeded on this page
+    let soundOn = false;
+    try { soundOn = localStorage.getItem(cfg.soundKey) === 'on'; } catch { /* private mode etc. */ }
+
+    type FitRule = { fit?: string; scale?: number; centerX?: number; centerY?: number; alignX?: string; alignY?: string };
+    const mediaOf = (el: HTMLElement) => el.querySelector('.media') as HTMLVideoElement | HTMLImageElement | null;
+    const videoOf = (el: HTMLElement) => (el.dataset.type === 'video' ? (mediaOf(el) as HTMLVideoElement | null) : null);
+    const imageOf = (el: HTMLElement) => (el.dataset.type === 'image' ? (mediaOf(el) as HTMLImageElement | null) : null);
+    const isWide = () => wideMQ.matches;
+    const nextIndex = () => (current + 1) % slides.length;
+    const setFadeMs = (el: HTMLElement, ms: number) => { el.style.transitionDuration = `${ms}ms`; };
+
+    /* ------------------------------------------------------------ layout
+       Focal-point fit: size the media per the fit rule, then slide it so the
+       (centerX, centerY) point of the media sits at the center of the stage,
+       clamped so an edge never shows a gap. Where the media is smaller than
+       the stage, alignX/alignY say where it sits. */
+    function layoutMedia(el: HTMLElement) {
+      const m = mediaOf(el);
+      if (!m) return;
+      const sw = el.clientWidth;
+      const sh = el.clientHeight;
+      if (!sw || !sh) return;
+      let mw = Number(el.dataset.width) || 0;
+      let mh = Number(el.dataset.height) || 0;
+      if (!mw || !mh) {
+        mw = (m as HTMLVideoElement).videoWidth || (m as HTMLImageElement).naturalWidth || 0;
+        mh = (m as HTMLVideoElement).videoHeight || (m as HTMLImageElement).naturalHeight || 0;
+      }
+      if (!mw || !mh) return;
+
+      let rules: { wide?: FitRule; narrow?: FitRule } = {};
+      try { rules = JSON.parse(el.dataset.fit || '{}'); } catch { rules = {}; }
+      const r: FitRule = (isWide() ? rules.wide : rules.narrow) || {};
+      const fit = r.fit || 'cover';
+      const sx = sw / mw;
+      const sy = sh / mh;
+      let s = fit === 'cover' ? Math.max(sx, sy)
+        : fit === 'contain' ? Math.min(sx, sy)
+        : fit === 'height' ? sy
+        : sx; // 'width'
+      s *= Number(r.scale) || 1;
+      const rw = mw * s;
+      const rh = mh * s;
+
+      const place = (rendered: number, stage: number, center: number, align: string) => {
+        if (rendered >= stage - 0.5) {
+          const want = (center / 100) * rendered - stage / 2;
+          return -Math.min(Math.max(want, 0), rendered - stage);
+        }
+        const free = stage - rendered;
+        if (align === 'left' || align === 'top') return 0;
+        if (align === 'right' || align === 'bottom') return free;
+        return free / 2;
+      };
+      const x = place(rw, sw, r.centerX ?? 50, r.alignX || 'center');
+      const y = place(rh, sh, r.centerY ?? 50, r.alignY || 'center');
+
+      m.style.width = `${rw}px`;
+      m.style.height = `${rh}px`;
+      m.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+      m.classList.add('laid-out');
+    }
+    function layoutAll() { slides.forEach(layoutMedia); }
+
+    window.addEventListener('resize', layoutAll);
+    window.addEventListener('orientationchange', () => setTimeout(layoutAll, 50));
+    wideMQ.addEventListener?.('change', layoutAll);
+
+    /* ------------------------------------------------------------ chrome */
+    function updateChrome() {
+      const el = slides[current];
+      if (titleEl && titleText && titleCount) {
+        titleText.textContent = el.dataset.caption || '';
+        titleCount.textContent = slides.length > 1 ? `${current + 1} / ${slides.length}` : '';
+        titleEl.hidden = !titleText.textContent && !titleCount.textContent;
+      }
+    }
+
+    function updateControls() {
+      const v = videoOf(slides[current]);
+      if (playBtn) {
+        playBtn.hidden = !v;
+        const playing = Boolean(v && !v.paused && !v.ended);
+        playBtn.classList.toggle('is-playing', playing);
+        playBtn.setAttribute('aria-label', playing ? 'Pause' : 'Play');
+      }
+      if (soundBtn) {
+        soundBtn.hidden = !v;                      // photos have no sound
+        const on = soundOn && !soundBlocked;
+        const pending = soundOn && soundBlocked;   // wanted on, waiting for the first tap
+        soundBtn.classList.toggle('is-on', on || pending);
+        soundBtn.classList.toggle('is-pending', pending);
+        soundBtn.setAttribute('aria-pressed', String(on));
+        soundBtn.setAttribute('aria-label', pending ? 'Tap anywhere for sound' : on ? 'Turn sound off' : 'Turn sound on');
+        if (soundHint) soundHint.hidden = !pending || !v;
+      }
+    }
+
+    /* ------------------------------------------------------------ loading
+       A slide's media has no src until ensureLoaded() copies it from data-src.
+       Called for the current slide, the next one, and a slide being swiped in. */
+    function ensureLoaded(el: HTMLElement) {
+      const m = mediaOf(el);
+      if (!m || m.getAttribute('src')) return;
+      const src = m.dataset.src || '';
+      if (!src) return;
+      if (m instanceof HTMLVideoElement) {
+        if (m.dataset.poster) m.poster = m.dataset.poster;
+        m.preload = 'auto';
+        m.src = src;
+        m.load();
+      } else {
+        m.src = src;
+      }
+    }
+
+    /** Free a video that is neither current nor next (phones run out of decoders and memory). */
+    function unloadVideo(el: HTMLElement) {
+      const v = videoOf(el);
+      if (!v || !v.getAttribute('src')) return;
+      const i = slides.indexOf(el);
+      if (i === current || i === nextIndex()) return;
+      v.pause();
+      v.removeAttribute('src');
+      v.preload = 'none';
+      v.load();
+    }
+
+    /* ------------------------------------------------------------ playback */
+    /** Ramp a video's volume over `ms` (no-op where volume is read-only, e.g. iOS). */
+    function rampVolume(v: HTMLVideoElement, from: number, to: number, ms: number, done?: () => void) {
+      const t0 = performance.now();
+      try { v.volume = from; } catch { /* iOS */ }
+      const step = (now: number) => {
+        const k = ms > 0 ? Math.min(1, (now - t0) / ms) : 1;
+        try { v.volume = from + (to - from) * k; } catch { /* iOS */ }
+        if (k < 1) requestAnimationFrame(step); else done?.();
+      };
+      requestAnimationFrame(step);
+    }
+
+    /** Outgoing clip: keep playing while it fades (its sound blending down), then pause, rewind and maybe unload. */
+    function stopVideo(el: HTMLElement, fadeMs: number) {
+      const v = videoOf(el);
+      if (!v) return;
+      const finish = () => {
+        if (videoOf(slides[current]) === v) return;   // we came back to it mid-fade
+        v.pause();
+        try { v.volume = 1; } catch { /* iOS */ }
+        try { v.currentTime = 0; } catch { /* not seekable yet */ }
+        unloadVideo(el);
+      };
+      if (fadeMs > 0) {
+        if (!v.paused) rampVolume(v, v.volume, 0, fadeMs, finish);
+        else window.setTimeout(finish, fadeMs);   // ended / paused: hold the last frame while it fades
+      } else finish();
+    }
+
+    function reachedEnd(i: number, v: HTMLVideoElement) {
+      if (i !== current) return;
+      if (slides.length > 1) advance(1);
+      else { v.pause(); updateControls(); }
+    }
+
+    function clearImageTimer() {
+      if (imageTimer !== undefined) { window.clearTimeout(imageTimer); imageTimer = undefined; }
+    }
+
+    /** Photos advance after imageDuration, counted from when the photo is actually on screen. */
+    function startImageTimer() {
+      clearImageTimer();
+      const el = slides[current];
+      const img = imageOf(el);
+      if (!img || slides.length < 2 || document.hidden) return;
+      if (!img.complete) return;   // its load/error listener calls us again
+      imageTimer = window.setTimeout(() => advance(1), cfg.imageDurationMs);
+    }
+
+    /* The browser refused unmuted autoplay even though sound is on: the first
+       tap/click/key anywhere counts as the gesture that lets us unmute. */
+    let gestureArmed = false;
+    function armUnmuteOnGesture() {
+      if (gestureArmed) return;
+      gestureArmed = true;
+      const onGesture = (e: Event) => {
+        if ((e.target as HTMLElement | null)?.closest?.('.player-controls')) return; // the buttons handle themselves
+        if (!(soundOn && soundBlocked)) return;
+        const v = videoOf(slides[current]);
+        soundBlocked = false;
+        if (v) { v.muted = false; if (v.paused && !userPaused) void playCurrent(); }
+        updateControls();
+        document.removeEventListener('pointerdown', onGesture, true);
+        document.removeEventListener('keydown', onGesture, true);
+        gestureArmed = false;
+      };
+      document.addEventListener('pointerdown', onGesture, true);
+      document.addEventListener('keydown', onGesture, true);
+    }
+
+    async function playCurrent() {
+      const el = slides[current];
+      const v = videoOf(el);
+      if (!v) return;
+      ensureLoaded(el);
+      if (v.ended) { try { v.currentTime = 0; } catch { /* not seekable yet */ } }
+      v.muted = !soundOn;
+      try {
+        await v.play();
+        if (soundOn) { soundBlocked = false; if (!v.muted) soundEverPlayed = true; }
+      } catch (err) {
+        const e = err as DOMException;
+        // Retry once shortly if this is not a policy refusal (e.g. an AbortError from a
+        // load/seek race), or if sound was already playing on this page.
+        if (videoOf(slides[current]) === v && (e?.name !== 'NotAllowedError' || (soundOn && soundEverPlayed))) {
+          await new Promise((r) => setTimeout(r, 300));
+          if (videoOf(slides[current]) !== v) return;
+          try { await v.play(); updateControls(); return; } catch { /* fall through */ }
+        }
+        if (soundOn && !v.muted) {
+          // Unmuted autoplay refused by the browser: play muted, show the pending icon, keep the preference.
+          soundBlocked = true;
+          v.muted = true;
+          armUnmuteOnGesture();
+          try { await v.play(); } catch { /* needs a tap; play button is showing */ }
+        }
+      }
+      updateControls();
+    }
+
+    function onSlideShown() {
+      const el = slides[current];
+      ensureLoaded(el);
+      layoutMedia(el);
+      updateChrome();
+      if (el.dataset.type === 'video') {
+        if (userPaused) updateControls(); else void playCurrent();
+      } else {
+        startImageTimer();
+        updateControls();
+      }
+      if (slides.length > 1) ensureLoaded(slides[nextIndex()]);
+    }
+
+    /** Make slide n current (classes + playback + crossfade). Shared by arrows, keys, timers and swipes.
+        Swipes pass instant: true (the slide has already moved into place). */
+    function goTo(n: number, opts: { instant?: boolean } = {}) {
+      clearImageTimer();
+      const old = slides[current];
+      const next = ((n % slides.length) + slides.length) % slides.length;
+      const nextEl = slides[next];
+      const ms = opts.instant ? 0 : cfg.fadeMs;
+
+      current = next;
+      userPaused = false;
+      if (old !== nextEl) stopVideo(old, ms);
+      ensureLoaded(nextEl);
+      // Incoming sound blends up over the fade-in (only audible when sound is on).
+      const nv = videoOf(nextEl);
+      if (nv && ms > 0 && old !== nextEl) rampVolume(nv, 0, 1, ms);
+
+      setFadeMs(old, ms);
+      setFadeMs(nextEl, ms);
+      old.classList.remove('active');
+      nextEl.classList.add('active');
+      onSlideShown();
+    }
+
+    function advance(d: number) {
+      if (isAnimating) return;
+      goTo(current + d);
+    }
+
+    function togglePlay() {
+      const v = videoOf(slides[current]);
+      if (!v) return;
+      if (v.paused || v.ended) { userPaused = false; void playCurrent(); }
+      else { userPaused = true; v.pause(); }
+      updateControls();
+    }
+
+    function toggleSound() {
+      soundOn = soundBlocked ? true : !soundOn;
+      soundBlocked = false;
+      try { localStorage.setItem(cfg.soundKey, soundOn ? 'on' : 'off'); } catch { /* ignore */ }
+      const v = videoOf(slides[current]);
+      if (v) {
+        v.muted = !soundOn;
+        if (soundOn && v.paused && !userPaused) void playCurrent();
+      }
+      updateControls();
+    }
+
+    /* ------------------------------------------------------------ media events */
+    slides.forEach((el, i) => {
+      const v = videoOf(el);
+      if (v) {
+        v.addEventListener('ended', () => reachedEnd(i, v));
+        v.addEventListener('play', () => { if (i === current) updateControls(); });
+        v.addEventListener('pause', () => { if (i === current) updateControls(); });
+        v.addEventListener('loadedmetadata', () => { if (!el.dataset.width) layoutMedia(el); });
+        // A video that cannot load must not stall the show: treat it like a photo.
+        v.addEventListener('error', () => {
+          if (i !== current || !v.getAttribute('src') || slides.length < 2) return;
+          clearImageTimer();
+          imageTimer = window.setTimeout(() => advance(1), cfg.imageDurationMs);
+        });
+        return;
+      }
+      const img = imageOf(el);
+      if (!img) return;
+      const onSettled = () => {
+        if (!el.dataset.width) layoutMedia(el);
+        if (i === current) startImageTimer();   // a missing photo still moves on after the usual time
+      };
+      img.addEventListener('load', onSettled);
+      img.addEventListener('error', onSettled);
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      const el = slides[current];
+      if (document.hidden) {
+        clearImageTimer();
+        videoOf(el)?.pause();
+      } else if (el.dataset.type === 'video') {
+        if (!userPaused) void playCurrent();
+      } else {
+        startImageTimer();
+      }
+    });
+
+    /* ------------------------------------------------------------ controls */
+    soundBtn?.addEventListener('click', (e) => { e.stopPropagation(); toggleSound(); });
+    playBtn?.addEventListener('click', (e) => { e.stopPropagation(); togglePlay(); });
+    prevBtn?.addEventListener('click', (e) => { e.stopPropagation(); advance(-1); });
+    nextBtn?.addEventListener('click', (e) => { e.stopPropagation(); advance(1); });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      if ((tag === 'BUTTON' || tag === 'A') && (e.key === ' ' || e.key === 'Enter')) return; // let the focused control handle it
+      if (e.key === 'ArrowLeft') advance(-1);
+      else if (e.key === 'ArrowRight') advance(1);
+      else if (e.key === ' ') { if (videoOf(slides[current])) { e.preventDefault(); togglePlay(); } }
+      else if (e.key === 'm' || e.key === 'M') toggleSound();
+    });
+
+    /* Click / tap on a video slide: pause or play it. */
+    slides.forEach((slide) => {
+      slide.addEventListener('click', () => {
+        if (wasDrag) return;
+        togglePlay();
+      });
+    });
+
+    /* ------------------------------------------------------------ touch / swipe (from judyrosenthal.com) */
+    let touchStartX = 0;
+    let touchStartY = 0;
+    let isDragging = false;
+    let adjIdx = -1;
+
+    function cleanupDrag() {
+      adjIdx = -1;
+      slides.forEach((slide) => {
+        slide.style.transition = 'none';
+        slide.style.transform = '';
+        slide.style.opacity = slide.classList.contains('active') ? '1' : '0';
+      });
+      requestAnimationFrame(() => {
+        slides.forEach((slide) => { slide.style.transition = ''; slide.style.opacity = ''; });
+      });
+    }
+
+    function commitToSlide(newIdx: number) {
+      goTo(newIdx, { instant: true });
+      cleanupDrag();
+      isAnimating = false;
+    }
+
+    const onControl = (t: EventTarget | null) => Boolean((t as HTMLElement | null)?.closest?.('.slide-arrow, .player-controls'));
+
+    showEl.addEventListener('touchstart', (e) => {
+      if (onControl(e.target)) return;
+      if (e.changedTouches.length !== 1 || isAnimating) return;
+      touchStartX = e.changedTouches[0].screenX;
+      touchStartY = e.changedTouches[0].screenY;
+      isDragging = false;
+      wasDrag = false;
+      adjIdx = -1;
+      clearImageTimer();            // a finger on a photo holds it
+    }, { passive: true });
+
+    showEl.addEventListener('touchmove', (e) => {
+      if (onControl(e.target)) return;
+      if (e.changedTouches.length !== 1 || isAnimating || slides.length < 2) return;
+      const dx = e.changedTouches[0].screenX - touchStartX;
+      const dy = e.changedTouches[0].screenY - touchStartY;
+
+      if (!isDragging) {
+        if (Math.abs(dx) < 8) return;
+        if (Math.abs(dy) > Math.abs(dx)) return;
+        isDragging = true;
+        wasDrag = true;
+        const w = showEl.offsetWidth;
+        adjIdx = dx < 0 ? (current + 1) % slides.length : (current - 1 + slides.length) % slides.length;
+        ensureLoaded(slides[adjIdx]);
+        layoutMedia(slides[adjIdx]);
+        slides[current].style.transition = 'none';
+        slides[adjIdx].style.transition = 'none';
+        slides[adjIdx].style.opacity = '1';
+        slides[adjIdx].style.transform = dx < 0 ? `translateX(${w}px)` : `translateX(-${w}px)`;
+      }
+
+      const w = showEl.offsetWidth;
+      slides[current].style.transform = `translateX(${dx}px)`;
+      slides[adjIdx].style.transform = dx < 0 ? `translateX(${w + dx}px)` : `translateX(${-w + dx}px)`;
+    }, { passive: true });
+
+    showEl.addEventListener('touchcancel', () => {
+      if (isDragging) { isDragging = false; cleanupDrag(); }
+      if (!isAnimating) startImageTimer();
+    }, { passive: true });
+
+    showEl.addEventListener('touchend', (e) => {
+      if (e.changedTouches.length !== 1) return;
+      if (!isDragging) {
+        if (!isAnimating) startImageTimer();   // finger lifted: full duration again
+        return;
+      }
+      isDragging = false;
+
+      const dx = e.changedTouches[0].screenX - touchStartX;
+      const w = showEl.offsetWidth;
+      const fromIdx = current;
+      const toIdx = adjIdx;
+      const SNAP = 'transform 0.3s ease';
+      const BACK = 'transform 0.2s ease';
+      const isToNext = dx < 0;
+
+      isAnimating = true;
+
+      if (Math.abs(dx) > 50 && toIdx >= 0) {
+        slides[fromIdx].style.transition = SNAP;
+        slides[toIdx].style.transition = SNAP;
+        slides[fromIdx].style.transform = isToNext ? `translateX(-${w}px)` : `translateX(${w}px)`;
+        slides[toIdx].style.transform = 'translateX(0)';
+        slides[toIdx].addEventListener('transitionend', function onEnd(ev) {
+          if ((ev as TransitionEvent).propertyName !== 'transform') return;
+          slides[toIdx].removeEventListener('transitionend', onEnd as EventListener);
+          commitToSlide(toIdx);
+        });
+      } else {
+        slides[fromIdx].style.transition = BACK;
+        slides[fromIdx].style.transform = 'translateX(0)';
+        if (toIdx >= 0) {
+          slides[toIdx].style.transition = BACK;
+          slides[toIdx].style.transform = isToNext ? `translateX(${w}px)` : `translateX(-${w}px)`;
+        }
+        slides[fromIdx].addEventListener('transitionend', function onEnd(ev) {
+          if ((ev as TransitionEvent).propertyName !== 'transform') return;
+          slides[fromIdx].removeEventListener('transitionend', onEnd as EventListener);
+          cleanupDrag();
+          isAnimating = false;
+          startImageTimer();
+        });
+      }
+    }, { passive: true });
+
+    /* ------------------------------------------------------------ init */
+    layoutAll();
+    onSlideShown();
+  })();
+</script>

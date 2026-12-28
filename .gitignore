@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.astro/
+.env
+export/
+tools/.venv/
+config.local.php
+.DS_Store
+__pycache__/
+cache/
+admin.photos.jeannierosenthal.org/media
+www/src/data/site-data.json

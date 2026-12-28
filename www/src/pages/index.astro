@@ -1,0 +1,8 @@
+---
+// Home = the newest year's Family slideshow.
+import YearPage from '../components/YearPage.astro';
+import { siteConfig } from '../data/siteConfig';
+import { latestYear } from '../data/siteData';
+---
+
+<YearPage year={latestYear} title={siteConfig.siteName} />
