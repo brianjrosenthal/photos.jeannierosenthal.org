@@ -10,7 +10,7 @@ Two sites deploy from this one repository, with one script:
 Server: 45.56.104.146, site user `brosenthal`, MySQL on the same machine.
 Media (originals and web-sized copies) is not in git or on the server; it lives in Cloudflare R2.
 
-**Status: nothing has been deployed or uploaded yet.** `deploy/deploy.sh` has not run on the server, so the web root paths, Node (nvm) and web-server details below are assumptions to confirm on first deploy.
+Apache serves both hosts (configs in `/etc/apache2/sites-available/`, PHP through the `brosenthal` FPM pool) with Let's Encrypt certificates renewed by the webroot method. The database is `photosjeannie`. The repository is cloned with a read-only deploy key (`Host github-photos` in `~/.ssh/config`).
 
 ## How the pieces fit
 
@@ -42,7 +42,7 @@ Media (originals and web-sized copies) is not in git or on the server; it lives 
 7. Copy `export/<year>/manifest.json` from the Mac and run `php cli/import_manifest.php manifest.json`, then `php cli/auto_pick.php <year>`.
 8. GitHub webhook: `https://photos.jeannierosenthal.org/gitwebhook.php`, content type JSON, the secret from `www.config.local.php`.
 
-The deploy script needs `git`, `rsync`, `flock`, `php` and Node 22 (through nvm if present).
+The deploy script needs `git`, `rsync`, `flock`, `php` and Node 22 or newer on the PATH (`/usr/bin/node` on this server).
 
 ## Adding or refreshing a year (on the Mac)
 

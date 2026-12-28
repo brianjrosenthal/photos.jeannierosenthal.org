@@ -19,7 +19,7 @@ SECRETS="${SECRETS:-$HOME/deploy/$SITE.secrets}"
 WWW_WEBROOT="${WWW_WEBROOT:-$HOME/$SITE}"
 ADMIN_WEBROOT="${ADMIN_WEBROOT:-$HOME/admin.$SITE}"
 BRANCH="${BRANCH:-main}"
-export NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
+export ASTRO_TELEMETRY_DISABLED=1
 
 # One deploy at a time (a push and a Publish click can overlap).
 mkdir -p "$HOME/deploy/locks" "$HOME/old"
@@ -47,18 +47,15 @@ chmod 600 "$ADMIN_WEBROOT/config.local.php"
 # ---- public site (Astro): selections from the database -> JSON -> static build
 php "$ADMIN_WEBROOT/cli/export_site_data.php" "$REPO/www/src/data/site-data.json"
 
-if [ -s "$NVM_DIR/nvm.sh" ]; then
-  . "$NVM_DIR/nvm.sh"
-  nvm use 22
-fi
 echo "node: $(node -v)  npm: $(npm -v)"
 
 cd "$REPO/www"
 cp -f "$SECRETS/www.env" .env
 chmod 600 .env
 grep -Eq '^PUBLIC_MEDIA_BASE=https?://' .env || { echo "PUBLIC_MEDIA_BASE not set in $SECRETS/www.env"; exit 1; }
-npm ci
+npm ci --no-audit --no-fund --silent
 npm run build
+[ -f dist/index.html ] || { echo "the build produced no dist/index.html"; exit 1; }
 
 # Swap the whole web root for the fresh build; keep the previous one.
 rm -rf "$HOME/old/$SITE.old"
