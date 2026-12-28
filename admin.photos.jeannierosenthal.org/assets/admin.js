@@ -62,6 +62,15 @@
       postBoardChange(endpoint, { media_id: mediaId }).catch(function () {});
       return;
     }
+    var titleButton = event.target.closest('.tile-title');
+    if (titleButton) {
+      titleMediaId = titleButton.closest('.tile').dataset.mediaId;
+      titleInput.value = titleButton.dataset.title;
+      titleError.hidden = true;
+      titleDialog.showModal();
+      titleInput.select();
+      return;
+    }
     var image = event.target.closest('.tile-image');
     if (image) {
       previewContent.innerHTML = '';
@@ -69,12 +78,35 @@
       element.src = image.dataset.preview;
       if (image.dataset.kind === 'video') { element.controls = true; element.autoplay = true; }
       previewContent.appendChild(element);
+      var download = document.createElement('a');
+      download.href = image.dataset.original;
+      download.download = '';
+      download.className = 'preview-download';
+      download.textContent = 'Download full resolution';
+      previewContent.appendChild(download);
       dialog.showModal();
     }
   });
 
-  dialog.addEventListener('click', function (event) { if (event.target.tagName !== 'VIDEO') dialog.close(); });
+  dialog.addEventListener('click', function (event) { if (event.target.tagName !== 'VIDEO' && event.target.tagName !== 'A') dialog.close(); });
   dialog.addEventListener('close', function () { previewContent.innerHTML = ''; });
+
+  // Title editor dialog.
+  var titleDialog = document.getElementById('title-dialog');
+  var titleInput = document.getElementById('title-input');
+  var titleError = document.getElementById('title-error');
+  var titleMediaId = null;
+  document.getElementById('title-cancel').addEventListener('click', function () { titleDialog.close(); });
+  document.getElementById('title-form').addEventListener('submit', function (event) {
+    event.preventDefault();
+    postBoardChange('/selections/save_title_ajax.php', { media_id: titleMediaId, title: titleInput.value })
+      .then(function () { titleDialog.close(); })
+      .catch(function (error) {
+        showError('');                      // show it in the dialog, which covers the page
+        titleError.textContent = error.message;
+        titleError.hidden = false;
+      });
+  });
 
   // Drag to reorder within the selected grid.
   var dragged = null;

@@ -53,6 +53,7 @@ const inlineCss = `
         data-key={slide.key}
         data-type={slide.type}
         data-caption={slide.caption}
+        data-download={slide.download || ''}
         data-width={slide.width || ''}
         data-height={slide.height || ''}
         data-fit={JSON.stringify({ wide: slide.wide, narrow: slide.narrow })}
@@ -91,6 +92,8 @@ const inlineCss = `
     <div class="slide-title" id="slide-title" aria-live="off">
       <span class="slide-title-text">{first.caption}</span>
       <span class="slide-title-count">{counter(0)}</span>
+      <a class="slide-download" id="slide-download" href={first.download || '#'} download hidden={!first.download}
+         title="Download the full-resolution original">Download</a>
     </div>
 
     {slides.length > 1 && (
@@ -142,6 +145,10 @@ const inlineCss = `
     const titleEl = document.getElementById('slide-title') as HTMLElement | null;
     const titleText = titleEl?.querySelector('.slide-title-text') as HTMLElement | null;
     const titleCount = titleEl?.querySelector('.slide-title-count') as HTMLElement | null;
+    const downloadLink = document.getElementById('slide-download') as HTMLAnchorElement | null;
+    // The link sits on top of the stage: keep its taps from pausing or swiping the slideshow.
+    ['click', 'pointerdown', 'touchstart', 'mousedown'].forEach((type) =>
+      downloadLink?.addEventListener(type, (e) => e.stopPropagation()));
     const soundBtn = document.getElementById('sound-toggle') as HTMLButtonElement | null;
     const soundHint = document.getElementById('sound-hint') as HTMLElement | null;
     const playBtn = document.getElementById('play-toggle') as HTMLButtonElement | null;
@@ -228,7 +235,11 @@ const inlineCss = `
       if (titleEl && titleText && titleCount) {
         titleText.textContent = el.dataset.caption || '';
         titleCount.textContent = slides.length > 1 ? `${current + 1} / ${slides.length}` : '';
-        titleEl.hidden = !titleText.textContent && !titleCount.textContent;
+        if (downloadLink) {
+          downloadLink.hidden = !el.dataset.download;
+          downloadLink.href = el.dataset.download || '#';
+        }
+        titleEl.hidden = !titleText.textContent && !titleCount.textContent && !el.dataset.download;
       }
     }
 

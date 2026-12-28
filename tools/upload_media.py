@@ -12,6 +12,7 @@ Credentials come from .env in the project root:
   CLOUDFLARE_JURISDICTION_SPECIFIC_ENDPONT (the https://<account>.r2.cloudflarestorage.com URL),
   R2_BUCKET (bucket name)
 """
+import json
 import mimetypes
 import sys
 from pathlib import Path
@@ -57,6 +58,15 @@ def main() -> int:
         for obj in page.get("Contents", []):
             existing[obj["Key"]] = obj["Size"]
 
+    # Originals download under the name they had in Photos (IMG_1234.HEIC), not the UUID.
+    manifest_path = ROOT / "export" / year / "manifest.json"
+    download_names = {}
+    if manifest_path.exists():
+        for item in json.loads(manifest_path.read_text())["items"]:
+            name = "".join(c for c in (item.get("original_filename") or "") if c.isascii() and c not in '"\\\r\n')
+            if name:
+                download_names[Path(item["original"]).name] = Path(name).stem + Path(item["original"]).suffix
+
     uploaded = skipped = 0
     total_bytes = 0
     for folder in FOLDERS:
@@ -70,9 +80,11 @@ def main() -> int:
                 skipped += 1
                 continue
             content_type = EXTRA_TYPES.get(path.suffix.lower()) or mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+            extra = {"ContentType": content_type, "CacheControl": "public, max-age=31536000, immutable"}
+            if folder == "originals":  # the Download link: save the file instead of opening it
+                extra["ContentDisposition"] = f'attachment; filename="{download_names.get(path.name, path.name)}"'
             if not dry_run:
-                s3.upload_file(str(path), bucket, key, ExtraArgs={
-                    "ContentType": content_type, "CacheControl": "public, max-age=31536000, immutable"})
+                s3.upload_file(str(path), bucket, key, ExtraArgs=extra)
             uploaded += 1
             total_bytes += size
             if uploaded % 50 == 0:

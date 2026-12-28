@@ -48,7 +48,8 @@ CREATE TABLE media (
   original_key VARCHAR(255) NOT NULL,
   original_bytes BIGINT UNSIGNED NOT NULL DEFAULT 0,
   original_filename VARCHAR(255) NOT NULL DEFAULT '',
-  title VARCHAR(500) NOT NULL DEFAULT '',
+  title VARCHAR(500) NOT NULL DEFAULT '',            -- title from Photos (overwritten on re-import)
+  site_title VARCHAR(200) NOT NULL DEFAULT '',       -- optional title typed in the admin, shown on the site
   description TEXT NULL,
   place VARCHAR(500) NOT NULL DEFAULT '',
   aesthetic_score DECIMAL(6,4) NOT NULL DEFAULT 0,

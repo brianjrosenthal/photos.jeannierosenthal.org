@@ -13,7 +13,7 @@ class SelectionManagement
     private const RANK_SCORE_SQL = '(m.aesthetic_score + 0.5 * m.curation_score)';
 
     private const MEDIA_COLUMNS_SQL =
-        "m.id, m.photos_uuid, m.year, m.kind, m.taken_at, m.width, m.height, m.duration_seconds, m.place,
+        "m.id, m.photos_uuid, m.year, m.kind, m.taken_at, m.width, m.height, m.duration_seconds, m.place, m.original_key, m.site_title,
          (SELECT GROUP_CONCAT(p.slug ORDER BY p.sort_order) FROM media_people mp JOIN people p ON p.id = mp.person_id
            WHERE mp.media_id = m.id) AS people_slugs";
 
@@ -209,6 +209,8 @@ class SelectionManagement
             'height' => (int) $media['height'],
             'src' => MediaPaths::displayPath($year, $uuid, $media['kind']),
             'thumb' => MediaPaths::thumbnailPath($year, $uuid),
+            'original' => $media['original_key'],
+            'title' => $media['site_title'],
             'takenAt' => str_replace(' ', 'T', $media['taken_at']),
             'people' => $media['people_slugs'] ? explode(',', $media['people_slugs']) : [],
         ];

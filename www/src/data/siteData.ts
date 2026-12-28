@@ -39,6 +39,10 @@ export interface MediaItem {
   /** Videos only, seconds. */
   duration?: number;
   people?: string[];
+  /** Path of the full-resolution original (as it came out of Photos), for the Download link. */
+  original?: string;
+  /** Optional title typed in the admin. */
+  title?: string;
 }
 
 interface YearData {
@@ -60,8 +64,10 @@ export interface Slide {
   poster?: string;
   width: number;
   height: number;
-  /** e.g. "July 2026"; empty when the date is unknown. */
+  /** Title and month, e.g. "Taj Mahal · July 2026" or just "July 2026"; empty when neither is known. */
   caption: string;
+  /** URL of the full-resolution original; undefined when there is none. */
+  download?: string;
   wide: FitRule;
   narrow: FitRule;
 }
@@ -125,7 +131,8 @@ function toSlide(item: MediaItem): Slide | undefined {
     poster: type === 'video' ? mediaUrl(item.poster) : undefined,
     width,
     height,
-    caption: monthYear(item.takenAt),
+    caption: [(item.title ?? '').trim(), monthYear(item.takenAt)].filter(Boolean).join(' · '),
+    download: mediaUrl(item.original),
     wide: siteConfig.display.wide[orientation],
     narrow: siteConfig.display.narrow[orientation],
   };

@@ -70,6 +70,20 @@ echo PageLayout::renderHeader($request->category['name'] . ' ' . $request->year,
 <?= AppServices::selectionUIManager()->renderBoard($request->year, $request->category, $request->pool) ?>
 </div>
 
+<?php // Title editor. Saved by /selections/save_title_ajax.php, which returns the refreshed board. ?>
+<dialog id="title-dialog">
+  <form id="title-form">
+    <h2>Photo title</h2>
+    <p class="hint">Shown at the bottom left of the photo on the site. Leave empty for no title.</p>
+    <input type="text" id="title-input" maxlength="<?= MediaManagement::MAXIMUM_SITE_TITLE_LENGTH ?>" autocomplete="off">
+    <p class="flash flash-error" id="title-error" hidden></p>
+    <div class="dialog-actions">
+      <button type="button" class="secondary" id="title-cancel">Cancel</button>
+      <button type="submit">Save</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="preview-dialog"><div id="preview-content"></div></dialog>
 <?php
 echo PageLayout::renderFooter(['admin.js']);

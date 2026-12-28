@@ -256,6 +256,19 @@ img.media:not([src]) { visibility: hidden; }
 
 .slide-title[hidden] { display: none; }
 
+/* Full-resolution download link, after the date and counter. */
+.slide-download {
+  margin-left: 0.9em;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  pointer-events: auto;
+  cursor: pointer;
+  opacity: 0.85;
+}
+.slide-download:hover { opacity: 1; }
+.slide-download[hidden] { display: none; }
+
 .slide-title-count {
   opacity: 0.7;
 }

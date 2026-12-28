@@ -29,7 +29,7 @@ class SelectionUIManager
         ob_start(); ?>
 <section class="board-section">
   <h2>Selected <span class="count"><?= count($selected) ?></span></h2>
-  <p class="hint">Shown on the site in this order. Drag to reorder; × removes. Click a picture to enlarge.</p>
+  <p class="hint">Shown on the site in this order. Drag to reorder; × removes. Click a picture to enlarge, or its title to edit it.</p>
   <?php if (!$selected): ?>
     <p class="empty">Nothing selected yet. Add from the candidates below, or use “Auto-pick the best”.</p>
   <?php endif; ?>
@@ -74,11 +74,13 @@ class SelectionUIManager
 
         ob_start(); ?>
 <li class="tile" data-media-id="<?= (int) $media['id'] ?>" <?= $action === 'remove' ? 'draggable="true"' : '' ?>>
-  <button type="button" class="tile-image" data-preview="<?= h($full) ?>" data-kind="<?= h($media['kind']) ?>" title="<?= h($people) ?>">
+  <button type="button" class="tile-image" data-preview="<?= h($full) ?>" data-kind="<?= h($media['kind']) ?>" data-original="<?= h($this->mediaBaseUrl . '/' . $media['original_key']) ?>" title="<?= h($people) ?>">
     <img src="<?= h($thumb) ?>" alt="" loading="lazy" draggable="false">
     <?php if ($isVideo): ?><span class="badge">▶ <?= (int) round((float) $media['duration_seconds']) ?>s</span><?php endif; ?>
     <?php if ($position !== null): ?><span class="position"><?= $position ?></span><?php endif; ?>
   </button>
+  <button type="button" class="tile-title<?= $media['site_title'] === '' ? ' is-empty' : '' ?>" data-title="<?= h($media['site_title']) ?>"
+          title="Title shown with this photo on the site (same in every category)"><?= $media['site_title'] === '' ? 'Add title' : h($media['site_title']) ?></button>
   <div class="tile-meta">
     <span><?= h($date) ?> · <?= h($people) ?></span>
     <button type="button" class="tile-action tile-<?= $action ?>" data-action="<?= $action ?>"

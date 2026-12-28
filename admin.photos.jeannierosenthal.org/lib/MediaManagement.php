@@ -90,6 +90,24 @@ class MediaManagement
         return ['created' => $created, 'updated' => $updated];
     }
 
+    public const MAXIMUM_SITE_TITLE_LENGTH = 200;
+
+    /** Sets (or, with an empty string, clears) the title shown with this photo on the public site. */
+    public function setSiteTitle(UserContext $ctx, int $mediaId, string $title): void
+    {
+        $title = trim(preg_replace('/\s+/u', ' ', $title) ?? '');
+        if (mb_strlen($title) > self::MAXIMUM_SITE_TITLE_LENGTH) {
+            throw new InvalidArgumentException('The title can be at most ' . self::MAXIMUM_SITE_TITLE_LENGTH . ' characters.');
+        }
+        $find = $this->pdo->prepare('SELECT 1 FROM media WHERE id = ?');
+        $find->execute([$mediaId]);
+        if (!$find->fetchColumn()) {
+            throw new InvalidArgumentException("Media $mediaId does not exist.");
+        }
+        $this->pdo->prepare('UPDATE media SET site_title = ? WHERE id = ?')->execute([$title, $mediaId]);
+        $this->activityLog->record($ctx, 'media.set_site_title', 'media', $mediaId, ['title' => $title]);
+    }
+
     /** @return int[] years that have media, newest first */
     public function listYearsWithMedia(): array
     {
