@@ -23,7 +23,9 @@ class SelectionManagement
     private const MEDIA_COLUMNS_SQL =
         "m.id, m.photos_uuid, m.year, m.kind, m.taken_at, m.width, m.height, m.duration_seconds, m.place, m.original_key, m.site_title,
          (SELECT GROUP_CONCAT(p.slug ORDER BY p.sort_order) FROM media_people mp JOIN people p ON p.id = mp.person_id
-           WHERE mp.media_id = m.id) AS people_slugs";
+           WHERE mp.media_id = m.id) AS people_slugs,
+         (SELECT GROUP_CONCAT(CONCAT(p.slug, ':', mp.face_x, ':', mp.face_y)) FROM media_people mp JOIN people p ON p.id = mp.person_id
+           WHERE mp.media_id = m.id AND mp.face_x IS NOT NULL AND mp.face_y IS NOT NULL) AS face_positions";
 
     public function __construct(private PDO $pdo, private ActivityLog $activityLog)
     {
@@ -212,8 +214,9 @@ class SelectionManagement
         foreach ($years as $year) {
             $byCategory = [];
             foreach ($categories as $category) {
+                $personSlug = $category['person_id'] === null ? null : $category['slug'];
                 $byCategory[$category['slug']] = array_map(
-                    [self::class, 'toPublicMediaItem'],
+                    fn (array $media) => self::toPublicMediaItem($media, $personSlug),
                     $this->listSelectedMedia($year, (int) $category['id'])
                 );
             }
@@ -226,7 +229,8 @@ class SelectionManagement
         ];
     }
 
-    private static function toPublicMediaItem(array $media): array
+    /** $personSlug: the person whose category the item is shown in; null for Family. */
+    private static function toPublicMediaItem(array $media, ?string $personSlug): array
     {
         $year = (int) $media['year'];
         $uuid = $media['photos_uuid'];
@@ -242,6 +246,10 @@ class SelectionManagement
             'takenAt' => str_replace(' ', 'T', $media['taken_at']),
             'people' => $media['people_slugs'] ? explode(',', $media['people_slugs']) : [],
         ];
+        $focus = FocalPoint::forCategory(FocalPoint::parseFacePositions($media['face_positions'] ?? null), $personSlug);
+        if ($focus !== null) {
+            $item['focus'] = $focus;
+        }
         if ($media['kind'] === 'video') {
             $item['poster'] = MediaPaths::posterPath($year, $uuid);
             $item['duration'] = (float) $media['duration_seconds'];

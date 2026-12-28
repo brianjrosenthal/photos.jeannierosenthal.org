@@ -64,6 +64,10 @@ CREATE TABLE media (
 CREATE TABLE media_people (
   media_id INT UNSIGNED NOT NULL,
   person_id INT UNSIGNED NOT NULL,
+  -- Center of the person's face, as fractions of the upright image
+  -- (x from the left, y from the top). NULL when Photos gave no position.
+  face_x DECIMAL(5,4) NULL,
+  face_y DECIMAL(5,4) NULL,
   PRIMARY KEY (media_id, person_id),
   KEY idx_media_people_person (person_id),
   CONSTRAINT fk_media_people_media FOREIGN KEY (media_id) REFERENCES media (id) ON DELETE CASCADE,

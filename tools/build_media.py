@@ -128,11 +128,27 @@ def build_video(year_dir: Path, original: Path, uuid: str) -> dict:
 
 def photos_metadata(photo) -> dict:
     people = sorted({FAMILY[name] for name in photo.persons if name in FAMILY})
+    # Where each family member's face is, as fractions of the upright image
+    # (x from the left, y from the top). Photos stores y from the bottom.
+    # When a person is detected twice, the larger face wins.
+    faces, face_sizes = {}, {}
+    for face in photo.face_info or []:
+        slug = FAMILY.get(face.name)
+        if slug is None or face.center_x is None or face.center_y is None:
+            continue
+        # A person tagged by hand, with no detected face, is stored at (0, 0) with size 0.
+        if not face.size or (face.center_x == 0 and face.center_y == 0):
+            continue
+        if face.size <= face_sizes.get(slug, -1):
+            continue
+        face_sizes[slug] = face.size
+        faces[slug] = [round(min(max(face.center_x, 0), 1), 4), round(min(max(1 - face.center_y, 0), 1), 4)]
     score = photo.score
     return {
         "original_filename": photo.original_filename,
         "taken_at": photo.date.strftime("%Y-%m-%dT%H:%M:%S"),  # local time where taken
         "people": people,
+        "faces": faces,
         "face_count": len(photo.persons),
         "title": photo.title or "",
         "description": photo.description or "",

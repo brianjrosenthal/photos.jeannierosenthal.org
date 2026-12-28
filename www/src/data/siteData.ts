@@ -43,6 +43,12 @@ export interface MediaItem {
   original?: string;
   /** Optional title typed in the admin. */
   title?: string;
+  /**
+   * The point to keep in view when the photo is cropped, in percent of the
+   * image (x from the left, y from the top): the person's face in a person's
+   * category, the middle of the family's faces in Family.
+   */
+  focus?: { x: number; y: number };
 }
 
 interface YearData {
@@ -118,6 +124,12 @@ export function monthYear(takenAt?: string): string {
   return month ? `${month} ${m[1]}` : m[1];
 }
 
+/** The display rule, re-centered on the item's faces when their position is known. */
+function centeredOn<T extends FitRule>(rule: T, focus?: { x: number; y: number }): T {
+  if (!focus || !Number.isFinite(focus.x) || !Number.isFinite(focus.y)) return rule;
+  return { ...rule, centerX: focus.x, centerY: focus.y };
+}
+
 function toSlide(item: MediaItem): Slide | undefined {
   if (!item?.src) return undefined;
   const type = item.kind === 'video' ? 'video' : 'image';
@@ -133,8 +145,8 @@ function toSlide(item: MediaItem): Slide | undefined {
     height,
     caption: [(item.title ?? '').trim(), monthYear(item.takenAt)].filter(Boolean).join(' · '),
     download: mediaUrl(item.original),
-    wide: siteConfig.display.wide[orientation],
-    narrow: siteConfig.display.narrow[orientation],
+    wide: centeredOn(siteConfig.display.wide[orientation], item.focus),
+    narrow: centeredOn(siteConfig.display.narrow[orientation], item.focus),
   };
 }
 

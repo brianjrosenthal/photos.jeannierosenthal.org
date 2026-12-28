@@ -33,7 +33,7 @@ class MediaManagement
              WHERE photos_uuid = :photos_uuid'
         );
         $deletePeople = $this->pdo->prepare('DELETE FROM media_people WHERE media_id = ?');
-        $insertPerson = $this->pdo->prepare('INSERT INTO media_people (media_id, person_id) VALUES (?, ?)');
+        $insertPerson = $this->pdo->prepare('INSERT INTO media_people (media_id, person_id, face_x, face_y) VALUES (?, ?, ?, ?)');
 
         $created = 0;
         $updated = 0;
@@ -78,7 +78,14 @@ class MediaManagement
                     if (!isset($personIdBySlug[$slug])) {
                         throw new InvalidArgumentException("Unknown person '$slug' on {$item['uuid']}");
                     }
-                    $insertPerson->execute([$mediaId, $personIdBySlug[$slug]]);
+                    $face = $item['faces'][$slug] ?? null;
+                    $hasFace = is_array($face) && count($face) === 2;
+                    $insertPerson->execute([
+                        $mediaId,
+                        $personIdBySlug[$slug],
+                        $hasFace ? min(max((float) $face[0], 0.0), 1.0) : null,
+                        $hasFace ? min(max((float) $face[1], 0.0), 1.0) : null,
+                    ]);
                 }
             }
             $this->activityLog->record($ctx, 'media.import_manifest', 'media', null, ['created' => $created, 'updated' => $updated]);
