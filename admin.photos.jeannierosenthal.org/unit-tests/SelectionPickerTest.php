@@ -55,4 +55,17 @@ class SelectionPickerTest
         $scored = SelectionPicker::giveVideosMedianPhotoScore([$this->candidate(4, '2026-01-04 00:00:00', 0.0, 'video')]);
         assert_same(0.0, $scored[0]['score']);
     }
+
+    public function testAutoPickTakesEveryVideoFirstThenPhotos(): void
+    {
+        $candidates = [
+            ['id' => 1, 'kind' => 'photo', 'taken_at' => '2026-03-21 10:00:00', 'score' => 0.9],
+            ['id' => 2, 'kind' => 'video', 'taken_at' => '2026-03-25 10:00:00', 'score' => 0.0],
+            ['id' => 3, 'kind' => 'video', 'taken_at' => '2026-03-21 10:00:30', 'score' => 0.0],
+            ['id' => 4, 'kind' => 'photo', 'taken_at' => '2026-03-22 10:00:00', 'score' => 0.5],
+            ['id' => 5, 'kind' => 'photo', 'taken_at' => '2026-03-23 10:00:00', 'score' => 0.1],
+        ];
+        // Videos 3 and 2 by date (3 is only 30 s from photo 1, which no longer matters), then the best 2 photos.
+        assert_same([3, 2, 1, 4], SelectionPicker::pickVideosThenBestPhotos($candidates, 4, 120));
+    }
 }

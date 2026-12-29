@@ -76,4 +76,21 @@ class SelectionPicker
         $photos = array_values(array_filter($ids, fn ($id) => ($kindById[$id] ?? '') !== 'video'));
         return array_merge($videos, $photos);
     }
+
+    /**
+     * Auto-pick: every video (they are the most engaging), in date order, then the
+     * best photos spread over time (pickBestSpreadOverTime) for the places left.
+     *
+     * @param array<array{id:int|string,kind:string,taken_at:string,score:float|string}> $candidates
+     * @return int[]
+     */
+    public static function pickVideosThenBestPhotos(array $candidates, int $limit, int $minimumGapSeconds): array
+    {
+        $videos = array_values(array_filter($candidates, fn (array $c) => $c['kind'] === 'video'));
+        usort($videos, fn (array $a, array $b) => strcmp($a['taken_at'], $b['taken_at']));
+        $videoIds = array_slice(array_map(fn (array $c) => (int) $c['id'], $videos), 0, $limit);
+        $photos = array_values(array_filter($candidates, fn (array $c) => $c['kind'] !== 'video'));
+        $photoIds = self::pickBestSpreadOverTime($photos, $limit - count($videoIds), $minimumGapSeconds);
+        return array_merge($videoIds, $photoIds);
+    }
 }

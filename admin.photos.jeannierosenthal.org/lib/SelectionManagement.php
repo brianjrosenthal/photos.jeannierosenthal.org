@@ -20,6 +20,15 @@ class SelectionManagement
         'EXISTS (SELECT 1 FROM selections fs JOIN categories fc ON fc.id = fs.category_id
                   WHERE fs.media_id = m.id AND fs.year = m.year AND fc.type = \'family\')';
 
+    /**
+     * SQL condition (on alias m): a video from Photos that was also added by hand
+     * as a named copy (same recording time and length). The named copy is used instead.
+     */
+    private const HAS_NAMED_COPY_SQL =
+        "(m.kind = 'video' AND m.source = 'photos' AND EXISTS (SELECT 1 FROM media d
+            WHERE d.source = 'upload' AND d.kind = 'video' AND d.year = m.year AND d.taken_at = m.taken_at
+              AND ABS(COALESCE(d.duration_seconds, 0) - COALESCE(m.duration_seconds, 0)) < 1))";
+
     private const MEDIA_COLUMNS_SQL =
         "m.id, m.photos_uuid, m.year, m.kind, m.taken_at, m.width, m.height, m.duration_seconds, m.place, m.original_key, m.site_title, m.play_start, m.play_end,
          (SELECT GROUP_CONCAT(p.slug ORDER BY p.sort_order) FROM media_people mp JOIN people p ON p.id = mp.person_id
@@ -103,7 +112,7 @@ class SelectionManagement
             'SELECT * FROM (
                 SELECT ' . self::MEDIA_COLUMNS_SQL . ', ' . self::RANK_SCORE_SQL . ' AS score, (' . $eligibility . ') AS is_eligible
                 FROM media m
-                WHERE m.year = :year
+                WHERE m.year = :year AND NOT ' . self::HAS_NAMED_COPY_SQL . '
                   AND NOT EXISTS (SELECT 1 FROM selections s WHERE s.media_id = m.id AND s.year = m.year AND s.category_id = :category_id)
                   ' . ($category['type'] === 'person' ? 'AND NOT ' . self::IN_FAMILY_SELECTION_SQL : '') . '
              ) candidates
@@ -276,7 +285,7 @@ class SelectionManagement
 
     /**
      * Throws away the category's current selection for the year and replaces it
-     * with the best eligible media, in chronological order. A person's category
+     * with every eligible video (by date), then the best eligible photos (by date). A person's category
      * skips items in the Family selection; picking Family removes its items from
      * every person's category.
      *
@@ -289,11 +298,10 @@ class SelectionManagement
             'SELECT m.id, m.kind, m.taken_at, ' . self::RANK_SCORE_SQL . ' AS score
              FROM media m WHERE m.year = :year AND ' . $this->eligibilitySql($category, $parameters)
             . ($category['type'] === 'person' ? ' AND NOT ' . self::IN_FAMILY_SELECTION_SQL : '')
+            . ' AND NOT ' . self::HAS_NAMED_COPY_SQL
         );
         $statement->execute($parameters);
-        $candidates = SelectionPicker::giveVideosMedianPhotoScore($statement->fetchAll());
-        $chosenIds = SelectionPicker::pickBestSpreadOverTime($candidates, $limit, self::AUTO_PICK_MINIMUM_GAP_SECONDS);
-        $chosenIds = SelectionPicker::videosFirst($chosenIds, array_column($candidates, 'kind', 'id'));
+        $chosenIds = SelectionPicker::pickVideosThenBestPhotos($statement->fetchAll(), $limit, self::AUTO_PICK_MINIMUM_GAP_SECONDS);
 
         $delete = $this->pdo->prepare('DELETE FROM selections WHERE year = ? AND category_id = ?');
         $insert = $this->pdo->prepare('INSERT INTO selections (year, category_id, media_id, position) VALUES (?, ?, ?, ?)');
