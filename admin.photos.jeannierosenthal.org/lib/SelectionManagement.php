@@ -159,16 +159,21 @@ class SelectionManagement
     }
 
     /**
-     * Where a video taken at $takenAt belongs by date among the section's videos
-     * (which come before its photos): just before the first selected video taken
-     * later, or else just before the first photo. Never before the second place:
-     * the first item is the section's chosen opener.
+     * Where an item taken at $takenAt belongs by date. A video goes among the
+     * section's videos (which come before its photos): just before the first video
+     * taken later, or else just before the first photo. A photo goes among the
+     * photos: just before the first photo taken later, or else at the end. Never
+     * before the second place: the first item is the section's chosen opener.
      */
-    public function positionByDate(int $year, int $categoryId, string $takenAt): int
+    public function positionByDate(int $year, int $categoryId, string $takenAt, string $kind = 'video'): int
     {
         $selected = $this->listSelectedMedia($year, $categoryId);
         foreach ($selected as $index => $media) {
-            if ($index > 0 && ($media['kind'] !== 'video' || $media['taken_at'] > $takenAt)) {
+            if ($index === 0) {
+                continue;
+            }
+            $isLater = $media['taken_at'] > $takenAt;
+            if ($kind === 'video' ? ($media['kind'] !== 'video' || $isLater) : ($media['kind'] !== 'video' && $isLater)) {
                 return $index + 1;
             }
         }

@@ -44,7 +44,8 @@ try {
                 $position = ($selections->countSelectedByCategory((int) $item['year'])[(int) $category['id']] ?? 0) + 1;
             }
             if ($position === 'date') {
-                $position = $selections->positionByDate((int) $item['year'], (int) $category['id'], str_replace('T', ' ', (string) $item['taken_at']));
+                $position = $selections->positionByDate((int) $item['year'], (int) $category['id'],
+                    str_replace('T', ' ', (string) $item['taken_at']), (string) $item['kind']);
             }
             $selections->addMediaToSelectionAt($ctx, (int) $item['year'], (int) $category['id'], $mediaId, max(1, (int) $position));
             $sections[] = "{$category['name']} #" . max(1, (int) $position);

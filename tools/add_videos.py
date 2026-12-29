@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Add videos (and photos) that are not in the Photos library (e.g. edited clips).
 
-Usage: tools/add_videos.py <year> <folder> [--date YYYY-MM-DD] [--position N|date|end]
+Usage: tools/add_videos.py <year> <folder> [--date YYYY-MM-DD] [--position N|date|end] [--also SLUG,...]
+  --also      put every file in these sections too (e.g. a tag: --also cruise)
   --date      for files that carry no recording date
   --position  where in each person's section to put them: N (1 = first, the default),
               or "date" to slot them in by recording date after the section's first item,
@@ -81,7 +82,7 @@ def main() -> int:
     argv = sys.argv[1:]
     while argv:
         word = argv.pop(0)
-        if word in ("--date", "--position") and argv:
+        if word in ("--date", "--position", "--also") and argv:
             options[word] = argv.pop(0)
         else:
             arguments.append(word)
@@ -92,6 +93,7 @@ def main() -> int:
     position = options.get("--position", "1")
     position = position if position in ("date", "end") else int(position)
     fallback_date = options.get("--date")
+    also = [slug.strip() for slug in options.get("--also", "").split(",") if slug.strip()]
     year_dir = ROOT / "export" / str(year)
     added_path = year_dir / "added.json"
     added = json.loads(added_path.read_text())["items"] if added_path.exists() else []
@@ -102,6 +104,7 @@ def main() -> int:
     times = {p: creation_time(p) if p.suffix.lower() in VIDEO_EXTENSIONS else photo_time(p) for p in sources}
     for source in sources:
         people, sections = sections_for(source.name)
+        sections = sections + [slug for slug in also if slug not in sections]
         if not people:
             print(f"skipped {source.name}: the name does not mention any of {', '.join(PEOPLE)}")
             continue
