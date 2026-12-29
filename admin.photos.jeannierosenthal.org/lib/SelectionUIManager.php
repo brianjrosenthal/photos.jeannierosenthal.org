@@ -16,7 +16,8 @@ class SelectionUIManager
 
     public static function normalizePool(?string $pool): string
     {
-        return $pool === self::POOL_ELIGIBLE ? self::POOL_ELIGIBLE : self::POOL_ALL;
+        // Candidates are those showing the category's people, unless all favorites are asked for.
+        return $pool === self::POOL_ALL ? self::POOL_ALL : self::POOL_ELIGIBLE;
     }
 
     public function renderBoard(int $year, array $category, string $pool): string
@@ -44,7 +45,7 @@ class SelectionUIManager
   <h2>Candidates <span class="count"><?= count($candidates) ?></span></h2>
   <p class="hint">
     <?php if ($pool === self::POOL_ELIGIBLE): ?>
-      Only favorites <?= h($eligibleDescription) ?>, best first (Apple’s photo scores) · <a href="<?= h($poolUrl(self::POOL_ALL)) ?>">show all <?= $year ?> favorites</a>
+      Only favorites <?= h($eligibleDescription) ?>, best first (Apple’s photo scores). Missing one that Photos did not recognize? <a href="<?= h($poolUrl(self::POOL_ALL)) ?>">Show all <?= $year ?> favorites</a>
     <?php else: ?>
       All <?= $year ?> favorites: those <?= h($eligibleDescription) ?> first, then the rest, best first within each (Apple’s photo scores) · <a href="<?= h($poolUrl(self::POOL_ELIGIBLE)) ?>">show only those <?= h($eligibleDescription) ?></a>
     <?php endif; ?>
