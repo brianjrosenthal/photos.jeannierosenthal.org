@@ -28,6 +28,7 @@ ROOT = Path(__file__).resolve().parent.parent
 WEB_LONG_EDGE = 2560
 THUMB_LONG_EDGE = 600
 VIDEO_MAX_HEIGHT = 1080
+VIDEO_MAX_BITRATE = "8M"
 VIDEO_EXTENSIONS = {".mov", ".mp4", ".m4v"}
 
 # Photos person name -> site slug. Jeannie appears under two names in the library.
@@ -85,6 +86,8 @@ def transcode_video(src: Path, dest: Path, is_hdr: bool) -> None:
     subprocess.run(
         ["ffmpeg", "-v", "error", "-y", "-i", str(src), "-vf", filters,
          "-c:v", "libx264", "-preset", "medium", "-crf", "22",
+         # Busy footage (water, crowds) would otherwise come out at 25 Mbit/s: too heavy to stream.
+         "-maxrate", VIDEO_MAX_BITRATE, "-bufsize", "16M",
          "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart",
          "-map_metadata", "-1", str(tmp)],
         check=True)
@@ -165,7 +168,10 @@ def main() -> int:
         return 1
     year = int(sys.argv[1])
     year_dir = ROOT / "export" / str(year)
-    originals = sorted(p for p in (year_dir / "originals").iterdir() if not p.name.startswith("."))
+    # Files added by hand (tools/add_videos.py) are not in the Photos library; they have their own list.
+    added_path = year_dir / "added.json"
+    added = {item["uuid"] for item in json.loads(added_path.read_text())["items"]} if added_path.exists() else set()
+    originals = sorted(p for p in (year_dir / "originals").iterdir() if not p.name.startswith(".") and p.stem not in added)
     if not originals:
         print(f"no originals in {year_dir / 'originals'}")
         return 1

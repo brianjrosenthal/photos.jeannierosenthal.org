@@ -124,6 +124,23 @@ class MediaManagement
      */
     public function createUploadedPhoto(UserContext $ctx, array $photo, array $peopleSlugs): int
     {
+        return $this->createUploadedMedia($ctx, $photo + ['kind' => 'photo', 'duration_seconds' => null], $peopleSlugs);
+    }
+
+    /**
+     * Records a photo or video that did not come from the Photos library (its
+     * files are already stored). $media is as for createUploadedPhoto(), plus
+     * 'kind' ('photo' or 'video') and 'duration_seconds' (videos).
+     *
+     * @param string[] $peopleSlugs the family members in it
+     * @return int the new media id
+     */
+    public function createUploadedMedia(UserContext $ctx, array $media, array $peopleSlugs): int
+    {
+        $photo = $media;
+        if (!in_array($photo['kind'], ['photo', 'video'], true)) {
+            throw new InvalidArgumentException("Unknown kind '{$photo['kind']}'.");
+        }
         $title = trim(preg_replace('/\s+/u', ' ', $photo['site_title']) ?? '');
         if (mb_strlen($title) > self::MAXIMUM_SITE_TITLE_LENGTH) {
             throw new InvalidArgumentException('The title can be at most ' . self::MAXIMUM_SITE_TITLE_LENGTH . ' characters.');
@@ -136,16 +153,16 @@ class MediaManagement
             }
         }
         $insert = $this->pdo->prepare(
-            "INSERT INTO media (photos_uuid, year, kind, source, uploaded_by_user_id, taken_at, width, height, original_key,
-                original_bytes, original_filename, site_title, face_count)
-             VALUES (?, ?, 'photo', 'upload', ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+            "INSERT INTO media (photos_uuid, year, kind, source, uploaded_by_user_id, taken_at, width, height, duration_seconds,
+                original_key, original_bytes, original_filename, site_title, face_count)
+             VALUES (?, ?, ?, 'upload', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
         );
         $insertPerson = $this->pdo->prepare('INSERT INTO media_people (media_id, person_id) VALUES (?, ?)');
         $this->pdo->beginTransaction();
         try {
             $insert->execute([
-                $photo['uuid'], $photo['year'], $ctx->userId, $photo['taken_at'], $photo['width'], $photo['height'],
-                $photo['original_key'], $photo['original_bytes'], mb_substr($photo['original_filename'], 0, 255), $title, count($peopleSlugs),
+                $photo['uuid'], $photo['year'], $photo['kind'], $ctx->userId, $photo['taken_at'], $photo['width'], $photo['height'],
+                $photo['duration_seconds'] ?? null, $photo['original_key'], $photo['original_bytes'], mb_substr($photo['original_filename'], 0, 255), $title, count($peopleSlugs),
             ]);
             $mediaId = (int) $this->pdo->lastInsertId();
             foreach ($peopleSlugs as $slug) {
@@ -159,6 +176,14 @@ class MediaManagement
             throw $error;
         }
         return $mediaId;
+    }
+
+    public function findMediaIdByUuid(string $uuid): ?int
+    {
+        $find = $this->pdo->prepare('SELECT id FROM media WHERE photos_uuid = ?');
+        $find->execute([$uuid]);
+        $id = $find->fetchColumn();
+        return $id === false ? null : (int) $id;
     }
 
     /** @return int[] years that have media, newest first */

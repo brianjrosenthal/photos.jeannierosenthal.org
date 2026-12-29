@@ -72,6 +72,13 @@ def main() -> int:
             if name:
                 download_names[Path(item["original"]).name] = Path(name).stem + Path(item["original"]).suffix
 
+    added_path = ROOT / "export" / year / "added.json"
+    if added_path.exists():  # files added by hand keep the name they came with
+        for item in json.loads(added_path.read_text())["items"]:
+            name = "".join(c for c in item.get("original_filename", "") if c.isascii() and c not in '"\\\r\n')
+            if name:
+                download_names[Path(item["original"]).name] = name
+
     uploaded = skipped = 0
     total_bytes = 0
     for folder in FOLDERS:

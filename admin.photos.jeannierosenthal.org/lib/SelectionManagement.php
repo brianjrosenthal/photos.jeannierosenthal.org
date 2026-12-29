@@ -135,6 +135,16 @@ class SelectionManagement
         $this->activityLog->record($ctx, 'selection.remove', 'media', $mediaId, ['year' => $year, 'category_id' => $categoryId]);
     }
 
+    /** Adds the item (if it is not selected yet) and moves it to the given place (1 = first). */
+    public function addMediaToSelectionAt(UserContext $ctx, int $year, int $categoryId, int $mediaId, int $position): void
+    {
+        $this->addMediaToSelection($ctx, $year, $categoryId, $mediaId);   // lands at the end when new
+        $order = array_map('intval', array_column($this->listSelectedMedia($year, $categoryId), 'id'));
+        $order = array_values(array_diff($order, [$mediaId]));
+        array_splice($order, max(0, min($position - 1, count($order))), 0, [$mediaId]);
+        $this->reorderSelection($ctx, $year, $categoryId, $order);
+    }
+
     /**
      * Undoes a removal: puts the item back at the place it had (1 = first),
      * with the positioning it had.
@@ -147,11 +157,7 @@ class SelectionManagement
         if ($this->isMediaSelected($year, $categoryId, $mediaId)) {
             return; // already back (e.g. undone twice)
         }
-        $this->addMediaToSelection($ctx, $year, $categoryId, $mediaId);   // lands at the end
-        $order = array_map('intval', array_column($this->listSelectedMedia($year, $categoryId), 'id'));
-        $order = array_values(array_diff($order, [$mediaId]));
-        array_splice($order, max(0, min($position - 1, count($order))), 0, [$mediaId]);
-        $this->reorderSelection($ctx, $year, $categoryId, $order);
+        $this->addMediaToSelectionAt($ctx, $year, $categoryId, $mediaId, $position);
         if ($wide !== null || $narrow !== null) {
             $this->setDisplayRules($ctx, $year, $categoryId, $mediaId, $wide, $narrow);
         }
