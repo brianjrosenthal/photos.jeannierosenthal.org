@@ -85,7 +85,7 @@ def transcode_video(src: Path, dest: Path, is_hdr: bool) -> None:
     tmp = dest.with_suffix(".part.mp4")
     subprocess.run(
         ["ffmpeg", "-v", "error", "-y", "-i", str(src), "-vf", filters,
-         "-c:v", "libx264", "-preset", "medium", "-crf", "22",
+         "-c:v", "libx264", "-preset", "medium", "-crf", "22", "-fpsmax", "60",
          # Busy footage (water, crowds) would otherwise come out at 25 Mbit/s: too heavy to stream.
          "-maxrate", VIDEO_MAX_BITRATE, "-bufsize", "16M",
          "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart",

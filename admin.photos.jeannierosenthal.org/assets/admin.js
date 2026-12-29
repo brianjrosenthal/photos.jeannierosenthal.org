@@ -84,6 +84,11 @@
       titleInput.select();
       return;
     }
+    var trimButton = event.target.closest('.tile-trim');
+    if (trimButton) {
+      openTrimEditor(trimButton);
+      return;
+    }
     var positionButton = event.target.closest('.tile-position');
     if (positionButton) {
       openPositionEditor(positionButton);
@@ -161,6 +166,85 @@
     if (typing || document.querySelector('dialog[open]') || removals.length === 0) return;   // leave normal text undo alone
     event.preventDefault();
     undoLastRemoval();
+  });
+
+  // Trim editor for videos.
+  var trimDialog = document.getElementById('trim-dialog');
+  var trimVideo = document.getElementById('trim-video');
+  var trimStart = document.getElementById('trim-start');
+  var trimEnd = document.getElementById('trim-end');
+  var trimError = document.getElementById('trim-error');
+  var trimSummary = document.getElementById('trim-summary');
+  var trimMediaId = null;
+  var trimDuration = 0;
+  var trimPreviewing = false;
+
+  function formatTime(seconds) {
+    var whole = Math.floor(seconds);
+    var tenths = Math.round((seconds - whole) * 10) % 10;
+    return Math.floor(whole / 60) + ':' + String(whole % 60).padStart(2, '0') + (tenths ? '.' + tenths : '');
+  }
+  function parseTime(text) {
+    text = text.trim();
+    if (text === '') return null;
+    var m = /^(\d+):([0-5]?\d(?:\.\d+)?)$/.exec(text);
+    if (m) return Number(m[1]) * 60 + Number(m[2]);
+    return isNaN(Number(text)) ? NaN : Number(text);
+  }
+  function updateTrimSummary() {
+    var start = parseTime(trimStart.value);
+    var end = parseTime(trimEnd.value);
+    if (isNaN(start) || isNaN(end)) { trimSummary.textContent = 'Use seconds (12.5) or minutes:seconds (1:05).'; return; }
+    var from = start || 0;
+    var to = end == null ? trimDuration : end;
+    trimSummary.textContent = 'Plays ' + formatTime(from) + ' – ' + formatTime(to) + ' (' + Math.max(0, to - from).toFixed(1) + ' s of ' + trimDuration.toFixed(1) + ' s).';
+  }
+
+  function openTrimEditor(button) {
+    trimMediaId = button.closest('.tile').dataset.mediaId;
+    trimDuration = Number(button.dataset.duration) || 0;
+    trimStart.value = button.dataset.start ? formatTime(Number(button.dataset.start)) : '';
+    trimEnd.value = button.dataset.end ? formatTime(Number(button.dataset.end)) : '';
+    trimError.hidden = true;
+    trimPreviewing = false;
+    trimVideo.src = button.dataset.video;
+    trimVideo.addEventListener('loadedmetadata', function seekToStart() {
+      trimVideo.removeEventListener('loadedmetadata', seekToStart);
+      if (!trimDuration) trimDuration = trimVideo.duration || 0;
+      var start = parseTime(trimStart.value);
+      if (start) trimVideo.currentTime = start;
+      updateTrimSummary();
+    });
+    updateTrimSummary();
+    trimDialog.showModal();
+  }
+
+  document.getElementById('trim-set-start').addEventListener('click', function () { trimStart.value = formatTime(trimVideo.currentTime); updateTrimSummary(); });
+  document.getElementById('trim-set-end').addEventListener('click', function () { trimEnd.value = formatTime(trimVideo.currentTime); updateTrimSummary(); });
+  document.getElementById('trim-clear').addEventListener('click', function () { trimStart.value = ''; trimEnd.value = ''; updateTrimSummary(); });
+  [trimStart, trimEnd].forEach(function (input) { input.addEventListener('input', updateTrimSummary); });
+  document.getElementById('trim-preview').addEventListener('click', function () {
+    var start = parseTime(trimStart.value);
+    trimVideo.currentTime = isNaN(start) || start == null ? 0 : start;
+    trimPreviewing = true;
+    trimVideo.play();
+  });
+  trimVideo.addEventListener('timeupdate', function () {
+    var end = parseTime(trimEnd.value);
+    if (trimPreviewing && end != null && !isNaN(end) && trimVideo.currentTime >= end) { trimVideo.pause(); trimPreviewing = false; }
+  });
+  trimVideo.addEventListener('pause', function () { trimPreviewing = false; });
+  document.getElementById('trim-cancel').addEventListener('click', function () { trimDialog.close(); });
+  trimDialog.addEventListener('close', function () { trimVideo.pause(); trimVideo.removeAttribute('src'); trimVideo.load(); });
+  document.getElementById('trim-form').addEventListener('submit', function (event) {
+    event.preventDefault();
+    postBoardChange('/selections/save_trim_ajax.php', { media_id: trimMediaId, start: trimStart.value, end: trimEnd.value })
+      .then(function () { trimDialog.close(); })
+      .catch(function (error) {
+        showError('');
+        trimError.textContent = error.message;
+        trimError.hidden = false;
+      });
   });
 
   // Position editor: one preview frame per viewport (wide = computer, narrow = phone).

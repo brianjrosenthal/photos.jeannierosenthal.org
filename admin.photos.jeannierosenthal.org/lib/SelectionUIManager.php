@@ -30,7 +30,7 @@ class SelectionUIManager
         ob_start(); ?>
 <section class="board-section">
   <h2>Selected <span class="count"><?= count($selected) ?></span></h2>
-  <p class="hint">Shown on the site in this order. Drag to reorder; × removes. Click a picture to enlarge, its title to edit it, or “Position” to change how it is cropped.</p>
+  <p class="hint">Shown on the site in this order. Drag to reorder; × removes. Click a picture to enlarge, its title to edit it, “Position” to change how it is cropped, or “Trim” to cut the start or end of a video. Videos are always shown before photos.</p>
   <?php if (!$selected): ?>
     <p class="empty">Nothing selected yet. Add from the candidates below, or use “Auto-pick the best”.</p>
   <?php endif; ?>
@@ -90,6 +90,16 @@ class SelectionUIManager
         return $positioning;
     }
 
+    /** "Trim: whole video" or "Trim: 0:05 – 0:32". */
+    private static function describeTrim(array $media): string
+    {
+        if ($media['play_start'] === null && $media['play_end'] === null) {
+            return 'Trim: whole video';
+        }
+        $format = fn (float $s) => sprintf('%d:%02d', intdiv((int) floor($s), 60), (int) floor($s) % 60);
+        return 'Trim: ' . $format((float) ($media['play_start'] ?? 0)) . ' – ' . $format((float) ($media['play_end'] ?? $media['duration_seconds']));
+    }
+
     private function renderTile(array $media, string $action, ?int $position, array $category): string
     {
         $year = (int) $media['year'];
@@ -110,6 +120,12 @@ class SelectionUIManager
   </button>
   <button type="button" class="tile-title<?= $media['site_title'] === '' ? ' is-empty' : '' ?>" data-title="<?= h($media['site_title']) ?>"
           title="Title shown with this photo on the site (same in every category)"><?= $media['site_title'] === '' ? 'Add title' : h($media['site_title']) ?></button>
+  <?php if ($isVideo): ?>
+  <button type="button" class="tile-trim<?= $media['play_start'] !== null || $media['play_end'] !== null ? ' is-custom' : '' ?>"
+          data-video="<?= h($full) ?>" data-start="<?= h((string) ($media['play_start'] ?? '')) ?>" data-end="<?= h((string) ($media['play_end'] ?? '')) ?>"
+          data-duration="<?= h((string) (float) $media['duration_seconds']) ?>"
+          title="Where the site starts and stops playing this video (all sections)"><?= h(self::describeTrim($media)) ?></button>
+  <?php endif; ?>
   <?php if ($positioning !== null): ?>
   <button type="button" class="tile-position<?= $positioning['isCustom'] ? ' is-custom' : '' ?>"
           data-positioning="<?= h(json_encode($positioning)) ?>" data-image="<?= h($isVideo ? $this->mediaBaseUrl . '/' . MediaPaths::posterPath($year, $uuid) : $full) ?>"

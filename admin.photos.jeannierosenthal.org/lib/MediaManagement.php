@@ -178,6 +178,72 @@ class MediaManagement
         return $mediaId;
     }
 
+    /** The shortest part of a video that can be kept, in seconds. */
+    public const MINIMUM_TRIMMED_SECONDS = 1.0;
+
+    /**
+     * Sets where the site starts and stops playing a video (seconds from the
+     * beginning; null = the beginning / the end). Applies in every section.
+     */
+    public function setVideoTrim(UserContext $ctx, int $mediaId, ?float $start, ?float $end): void
+    {
+        $find = $this->pdo->prepare('SELECT kind, duration_seconds FROM media WHERE id = ?');
+        $find->execute([$mediaId]);
+        $media = $find->fetch();
+        if (!$media) {
+            throw new InvalidArgumentException("Media $mediaId does not exist.");
+        }
+        if ($media['kind'] !== 'video') {
+            throw new InvalidArgumentException('Only videos can be trimmed.');
+        }
+        [$start, $end] = self::checkTrim($start, $end, (float) $media['duration_seconds']);
+        $this->pdo->prepare('UPDATE media SET play_start = ?, play_end = ? WHERE id = ?')->execute([$start, $end, $mediaId]);
+        $this->activityLog->record($ctx, 'media.set_trim', 'media', $mediaId, ['start' => $start, 'end' => $end]);
+    }
+
+    /**
+     * Validates a trim against the video's length. A start of 0 and an end at
+     * the very end mean "no trim" and come back as null.
+     *
+     * @return array{0:?float,1:?float}
+     * @throws InvalidArgumentException
+     */
+    public static function checkTrim(?float $start, ?float $end, float $duration): array
+    {
+        if (($start !== null && $start < 0) || ($end !== null && $end < 0)) {
+            throw new InvalidArgumentException('Times cannot be negative.');
+        }
+        if ($start !== null && $start <= 0.05) {
+            $start = null;
+        }
+        if ($end !== null && $duration > 0 && $end >= $duration - 0.05) {
+            $end = null;
+        }
+        if ($duration > 0 && $start !== null && $start >= $duration) {
+            throw new InvalidArgumentException('The start is after the end of the video (' . round($duration, 1) . ' s).');
+        }
+        if (($end ?? $duration) - ($start ?? 0) < self::MINIMUM_TRIMMED_SECONDS) {
+            throw new InvalidArgumentException('Keep at least ' . self::MINIMUM_TRIMMED_SECONDS . ' second between the start and the end.');
+        }
+        return [$start === null ? null : round($start, 2), $end === null ? null : round($end, 2)];
+    }
+
+    /** "1:05.5", "65.5" or "" → seconds (null for empty). */
+    public static function parseTime(string $text): ?float
+    {
+        $text = trim($text);
+        if ($text === '') {
+            return null;
+        }
+        if (preg_match('/^(\d+):([0-5]?\d(?:\.\d+)?)$/', $text, $m)) {
+            return (int) $m[1] * 60 + (float) $m[2];
+        }
+        if (is_numeric($text)) {
+            return (float) $text;
+        }
+        throw new InvalidArgumentException("'$text' is not a time. Use seconds (e.g. 12.5) or minutes:seconds (e.g. 1:05).");
+    }
+
     public function findMediaIdByUuid(string $uuid): ?int
     {
         $find = $this->pdo->prepare('SELECT id FROM media WHERE photos_uuid = ?');

@@ -46,6 +46,9 @@ export interface MediaItem {
   takenAt?: string;
   /** Videos only, seconds. */
   duration?: number;
+  /** Videos only: play from / stop at these seconds (trimmed in the admin). */
+  start?: number;
+  end?: number;
   people?: string[];
   /** Path of the full-resolution original (as it came out of Photos), for the Download link. */
   original?: string;
@@ -86,6 +89,9 @@ export interface Slide {
   caption: string;
   /** URL of the full-resolution original; undefined when there is none. */
   download?: string;
+  /** Videos only: the trimmed part to play, in seconds. */
+  start?: number;
+  end?: number;
   wide: FitRule;
   narrow: FitRule;
 }
@@ -160,6 +166,8 @@ function toSlide(item: MediaItem): Slide | undefined {
     height,
     caption: [(item.title ?? '').trim(), monthYear(item.takenAt)].filter(Boolean).join(' · '),
     download: mediaUrl(item.original),
+    start: type === 'video' && Number(item.start) > 0 ? Number(item.start) : undefined,
+    end: type === 'video' && Number(item.end) > 0 ? Number(item.end) : undefined,
     wide: item.display?.wide ?? centeredOn(siteConfig.display.wide[orientation], item.focus, item.keep),
     narrow: item.display?.narrow ?? centeredOn(siteConfig.display.narrow[orientation], item.focus, item.keep),
   };

@@ -21,7 +21,7 @@ class SelectionManagement
                   WHERE fs.media_id = m.id AND fs.year = m.year AND fc.person_id IS NULL)';
 
     private const MEDIA_COLUMNS_SQL =
-        "m.id, m.photos_uuid, m.year, m.kind, m.taken_at, m.width, m.height, m.duration_seconds, m.place, m.original_key, m.site_title,
+        "m.id, m.photos_uuid, m.year, m.kind, m.taken_at, m.width, m.height, m.duration_seconds, m.place, m.original_key, m.site_title, m.play_start, m.play_end,
          (SELECT GROUP_CONCAT(p.slug ORDER BY p.sort_order) FROM media_people mp JOIN people p ON p.id = mp.person_id
            WHERE mp.media_id = m.id) AS people_slugs,
          (SELECT GROUP_CONCAT(CONCAT(p.slug, ':', mp.face_x, ':', mp.face_y)) FROM media_people mp JOIN people p ON p.id = mp.person_id
@@ -118,6 +118,7 @@ class SelectionManagement
         $this->pdo->beginTransaction();
         try {
             $statement->execute([$year, $categoryId, $mediaId, (int) $next->fetchColumn()]);
+            $this->putVideosBeforePhotos($year, $categoryId);
             $removedFromPeople = $isFamilyCategory ? $this->removeFromPersonCategories($year, [$mediaId]) : 0;
             $this->activityLog->record($ctx, 'selection.add', 'media', $mediaId,
                 ['year' => $year, 'category_id' => $categoryId, 'removed_from_person_categories' => $removedFromPeople]);
@@ -133,6 +134,45 @@ class SelectionManagement
         $statement = $this->pdo->prepare('DELETE FROM selections WHERE year = ? AND category_id = ? AND media_id = ?');
         $statement->execute([$year, $categoryId, $mediaId]);
         $this->activityLog->record($ctx, 'selection.remove', 'media', $mediaId, ['year' => $year, 'category_id' => $categoryId]);
+    }
+
+    /**
+     * Where a video taken at $takenAt belongs by date among the section's videos
+     * (which come before its photos): just before the first selected video taken
+     * later, or else just before the first photo. Never before the second place:
+     * the first item is the section's chosen opener.
+     */
+    public function positionByDate(int $year, int $categoryId, string $takenAt): int
+    {
+        $selected = $this->listSelectedMedia($year, $categoryId);
+        foreach ($selected as $index => $media) {
+            if ($index > 0 && ($media['kind'] !== 'video' || $media['taken_at'] > $takenAt)) {
+                return $index + 1;
+            }
+        }
+        return count($selected) + 1;
+    }
+
+    /**
+     * Videos are shown before photos (they are more engaging). Moves every
+     * selected video ahead of the photos, keeping each group's own order.
+     *
+     * @return bool whether anything moved
+     */
+    public function putVideosBeforePhotos(int $year, int $categoryId): bool
+    {
+        $selected = $this->listSelectedMedia($year, $categoryId);
+        $videos = array_values(array_filter($selected, fn (array $m) => $m['kind'] === 'video'));
+        $photos = array_values(array_filter($selected, fn (array $m) => $m['kind'] !== 'video'));
+        $order = array_merge($videos, $photos);
+        if (array_column($order, 'id') === array_column($selected, 'id')) {
+            return false;
+        }
+        $update = $this->pdo->prepare('UPDATE selections SET position = ? WHERE year = ? AND category_id = ? AND media_id = ?');
+        foreach ($order as $index => $media) {
+            $update->execute([$index + 1, $year, $categoryId, (int) $media['id']]);
+        }
+        return true;
     }
 
     /** Adds the item (if it is not selected yet) and moves it to the given place (1 = first). */
@@ -240,6 +280,7 @@ class SelectionManagement
         $statement->execute($parameters);
         $candidates = SelectionPicker::giveVideosMedianPhotoScore($statement->fetchAll());
         $chosenIds = SelectionPicker::pickBestSpreadOverTime($candidates, $limit, self::AUTO_PICK_MINIMUM_GAP_SECONDS);
+        $chosenIds = SelectionPicker::videosFirst($chosenIds, array_column($candidates, 'kind', 'id'));
 
         $delete = $this->pdo->prepare('DELETE FROM selections WHERE year = ? AND category_id = ?');
         $insert = $this->pdo->prepare('INSERT INTO selections (year, category_id, media_id, position) VALUES (?, ?, ?, ?)');
@@ -317,6 +358,12 @@ class SelectionManagement
             }
         }
         if ($media['kind'] === 'video') {
+            if ($media['play_start'] !== null) {
+                $item['start'] = (float) $media['play_start'];
+            }
+            if ($media['play_end'] !== null) {
+                $item['end'] = (float) $media['play_end'];
+            }
             $item['poster'] = MediaPaths::posterPath($year, $uuid);
             $item['duration'] = (float) $media['duration_seconds'];
         }

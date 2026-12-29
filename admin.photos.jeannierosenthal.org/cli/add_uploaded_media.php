@@ -3,7 +3,8 @@ declare(strict_types=1);
 // Usage: php cli/add_uploaded_media.php <added.json>
 // Records media that did not come from the Photos library (written by
 // tools/add_videos.py; the files must already be in the bucket), tags the
-// people, and puts each item in the sections named in "place_in" ({"lilly": 1} = first in Lilly).
+// people, and puts each item in the sections named in "place_in": {"lilly": 1} = first in
+// Lilly; {"lilly": "date"} = by date among Lilly's items, after her first (opening) item.
 // Items already recorded are left as they are, so the file can be run again.
 require __DIR__ . '/../lib/bootstrap.php';
 
@@ -39,6 +40,12 @@ try {
         $placeIn = (array) ($item['place_in'] ?? array_fill_keys((array) ($item['put_first_in'] ?? []), 1));
         foreach ($placeIn as $slug => $position) {
             $category = $selections->getCategoryBySlug((string) $slug);
+            if ($position === 'end') {
+                $position = ($selections->countSelectedByCategory((int) $item['year'])[(int) $category['id']] ?? 0) + 1;
+            }
+            if ($position === 'date') {
+                $position = $selections->positionByDate((int) $item['year'], (int) $category['id'], str_replace('T', ' ', (string) $item['taken_at']));
+            }
             $selections->addMediaToSelectionAt($ctx, (int) $item['year'], (int) $category['id'], $mediaId, max(1, (int) $position));
             $sections[] = "{$category['name']} #" . max(1, (int) $position);
         }

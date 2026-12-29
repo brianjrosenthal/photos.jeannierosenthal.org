@@ -152,6 +152,29 @@ echo PageLayout::renderHeader($request->category['name'] . ' ' . $request->year,
   </form>
 </dialog>
 
+<?php // Video trim editor. Saved by /selections/save_trim_ajax.php, which returns the refreshed board. ?>
+<dialog id="trim-dialog">
+  <form id="trim-form">
+    <h2>Trim video</h2>
+    <p class="hint">The site plays only the part between the start and the end, in every section. Play the video, pause where you want, and press a “Set” button, or type a time (seconds, or minutes:seconds).</p>
+    <video id="trim-video" controls playsinline preload="metadata"></video>
+    <div class="trim-fields">
+      <label>Start <input type="text" id="trim-start" placeholder="beginning" autocomplete="off"></label>
+      <button type="button" class="secondary" id="trim-set-start">Set start to now</button>
+      <label>End <input type="text" id="trim-end" placeholder="end" autocomplete="off"></label>
+      <button type="button" class="secondary" id="trim-set-end">Set end to now</button>
+    </div>
+    <p class="hint" id="trim-summary"></p>
+    <p class="flash flash-error" id="trim-error" hidden></p>
+    <div class="dialog-actions">
+      <button type="button" class="secondary" id="trim-preview">Play the trimmed part</button>
+      <button type="button" class="secondary" id="trim-clear">Whole video</button>
+      <button type="button" class="secondary" id="trim-cancel">Cancel</button>
+      <button type="submit">Save</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="preview-dialog"><div id="preview-content"></div></dialog>
 <?php
 echo PageLayout::renderFooter(['admin.js']);

@@ -54,6 +54,8 @@ const inlineCss = `
         data-type={slide.type}
         data-caption={slide.caption}
         data-download={slide.download || ''}
+        data-start={slide.start ?? ''}
+        data-end={slide.end ?? ''}
         data-width={slide.width || ''}
         data-height={slide.height || ''}
         data-fit={JSON.stringify({ wide: slide.wide, narrow: slide.narrow })}
@@ -67,9 +69,9 @@ const inlineCss = `
             webkit-playsinline
             preload={index === 0 ? 'auto' : 'none'}
             poster={index === 0 ? slide.poster : undefined}
-            src={index === 0 ? slide.src : undefined}
+            src={index === 0 ? (slide.start ? `${slide.src}#t=${slide.start}` : slide.src) : undefined}
             data-poster={slide.poster}
-            data-src={slide.src}
+            data-src={slide.start ? `${slide.src}#t=${slide.start}` : slide.src}
             width={slide.width || undefined}
             height={slide.height || undefined}
             aria-label={slide.caption ? `Video, ${slide.caption}` : 'Video'}
@@ -171,6 +173,10 @@ const inlineCss = `
     const isWide = () => wideMQ.matches;
     const nextIndex = () => (current + 1) % slides.length;
     const setFadeMs = (el: HTMLElement, ms: number) => { el.style.transitionDuration = `${ms}ms`; };
+    /* Trimmed videos (set in the admin): play from data-start, move on at data-end. */
+    const startOf = (el: HTMLElement) => Number(el.dataset.start) || 0;
+    const endOf = (el: HTMLElement) => Number(el.dataset.end) || 0;
+    const rewind = (el: HTMLElement, v: HTMLVideoElement) => { try { v.currentTime = startOf(el); } catch { /* not seekable yet */ } };
 
     /* ------------------------------------------------------------ layout
        Focal-point fit: size the media per the fit rule, then slide it so the
@@ -327,7 +333,7 @@ const inlineCss = `
         if (videoOf(slides[current]) === v) return;   // we came back to it mid-fade
         v.pause();
         try { v.volume = 1; } catch { /* iOS */ }
-        try { v.currentTime = 0; } catch { /* not seekable yet */ }
+        rewind(el, v);
         unloadVideo(el);
       };
       if (fadeMs > 0) {
@@ -382,7 +388,8 @@ const inlineCss = `
       const v = videoOf(el);
       if (!v) return;
       ensureLoaded(el);
-      if (v.ended) { try { v.currentTime = 0; } catch { /* not seekable yet */ } }
+      const end = endOf(el);
+      if (v.ended || (end && v.currentTime >= end - 0.05) || v.currentTime < startOf(el) - 0.5) rewind(el, v);
       v.muted = !soundOn;
       try {
         await v.play();
@@ -475,6 +482,11 @@ const inlineCss = `
       const v = videoOf(el);
       if (v) {
         v.addEventListener('ended', () => reachedEnd(i, v));
+        // The trimmed end: pause there and move on, as if the file had ended.
+        v.addEventListener('timeupdate', () => {
+          const end = endOf(el);
+          if (end && v.currentTime >= end && !v.paused) { v.pause(); reachedEnd(i, v); }
+        });
         v.addEventListener('play', () => { if (i === current) updateControls(); });
         v.addEventListener('pause', () => { if (i === current) updateControls(); });
         v.addEventListener('loadedmetadata', () => { if (!el.dataset.width) layoutMedia(el); });

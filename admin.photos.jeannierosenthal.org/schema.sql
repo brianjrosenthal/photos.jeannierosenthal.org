@@ -52,6 +52,8 @@ CREATE TABLE media (
   original_filename VARCHAR(255) NOT NULL DEFAULT '',
   title VARCHAR(500) NOT NULL DEFAULT '',            -- title from Photos (overwritten on re-import)
   site_title VARCHAR(200) NOT NULL DEFAULT '',       -- optional title typed in the admin, shown on the site
+  play_start DECIMAL(8,2) NULL,                      -- videos: play from here (seconds); NULL = the beginning
+  play_end DECIMAL(8,2) NULL,                        -- videos: stop here (seconds); NULL = the end
   description TEXT NULL,
   place VARCHAR(500) NOT NULL DEFAULT '',
   aesthetic_score DECIMAL(6,4) NOT NULL DEFAULT 0,

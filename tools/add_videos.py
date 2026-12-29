@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
-"""Add videos that are not in the Photos library (e.g. edited clips).
+"""Add videos (and photos) that are not in the Photos library (e.g. edited clips).
 
-Usage: tools/add_videos.py <year> <folder> [--date YYYY-MM-DD] [--position N]
+Usage: tools/add_videos.py <year> <folder> [--date YYYY-MM-DD] [--position N|date|end]
   --date      for files that carry no recording date
-  --position  where in the person's section to put them (default 1 = first)
+  --position  where in each person's section to put them: N (1 = first, the default),
+              or "date" to slot them in by recording date after the section's first item,
+              or "end"
+A name starting with "family_" goes into the Family section (all five tagged).
 
-Each file in <folder> must start with a family member's name, e.g.
-"lilly_with_dolphins.mp4": that person is tagged, and the video is to be put
-first in that person's section. For each file this
+Each file in <folder> must name family members, e.g. "lilly_with_dolphins.mp4"
+or "brian_jeannie_dancing.mov": every family member named is tagged, and the
+video goes into each of their sections (see --position). Other names in the
+file name (friends) are ignored. For each file this
   - copies it to export/<year>/originals/<new uuid>.<ext>
   - builds the web video, poster and thumbnail (same as tools/build_media.py)
   - records it in export/<year>/added.json
@@ -24,16 +28,52 @@ import uuid as uuidlib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from build_media import ROOT, VIDEO_EXTENSIONS, build_video  # noqa: E402
+from build_media import ROOT, VIDEO_EXTENSIONS, build_photo, build_video  # noqa: E402
+from PIL import Image  # noqa: E402
+
+PHOTO_EXTENSIONS = {".jpg", ".jpeg", ".png", ".heic", ".webp"}
 
 PEOPLE = ["brian", "jeannie", "lilly", "charlie", "eve"]
 
 
 def creation_time(path: Path) -> str | None:
-    """The recording time stored in the file, "YYYY-MM-DDTHH:MM:SS", if any."""
-    out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format_tags=creation_time",
-                          "-of", "default=nw=1:nk=1", str(path)], capture_output=True, text=True).stdout.strip()
-    return out[:19] if len(out) >= 19 else None
+    """The recording time stored in the file, "YYYY-MM-DDTHH:MM:SS", if any.
+
+    Prefers the iPhone's own tag (local time where it was filmed, kept when a clip
+    is trimmed or exported) over the file's creation_time (often the export time).
+    """
+    out = subprocess.run(["ffprobe", "-v", "error", "-show_entries",
+                          "format_tags=com.apple.quicktime.creationdate,creation_time",
+                          "-of", "json", str(path)], capture_output=True, text=True).stdout
+    tags = json.loads(out or "{}").get("format", {}).get("tags", {})
+    value = tags.get("com.apple.quicktime.creationdate") or tags.get("creation_time") or ""
+    return value[:19] if len(value) >= 19 else None
+
+
+def photo_time(path: Path) -> str | None:
+    """The camera's DateTimeOriginal, "YYYY-MM-DDTHH:MM:SS", if any."""
+    try:
+        exif = Image.open(path).getexif()
+        value = exif.get_ifd(0x8769).get(36867) or exif.get(306)
+    except Exception:
+        return None
+    if not value or len(value) < 19:
+        return None
+    return value[:10].replace(":", "-") + "T" + value[11:19]
+
+
+def sections_for(name: str) -> tuple[list[str], list[str]]:
+    """(people tagged, sections to place in) for a file name."""
+    if Path(name).stem.lower().startswith("family_"):
+        return list(PEOPLE), ["family"]
+    people = people_in(name)
+    return people, people
+
+
+def people_in(name: str) -> list[str]:
+    """Family members named in a file name, in family order ("brian_jeannie_dancing" -> brian, jeannie)."""
+    words = set(Path(name).stem.lower().replace("-", "_").split("_"))
+    return [slug for slug in PEOPLE if slug in words]
 
 
 def main() -> int:
@@ -49,19 +89,21 @@ def main() -> int:
         print(__doc__)
         return 1
     year, folder = int(arguments[0]), Path(arguments[1]).expanduser()
-    position = int(options.get("--position", 1))
+    position = options.get("--position", "1")
+    position = position if position in ("date", "end") else int(position)
     fallback_date = options.get("--date")
     year_dir = ROOT / "export" / str(year)
     added_path = year_dir / "added.json"
     added = json.loads(added_path.read_text())["items"] if added_path.exists() else []
     known = {(item["original_filename"], item["original_bytes"]) for item in added}
 
-    sources = sorted(p for p in folder.iterdir() if p.suffix.lower() in VIDEO_EXTENSIONS and not p.name.startswith("."))
-    times = {p: creation_time(p) for p in sources}
+    sources = sorted(p for p in folder.iterdir()
+                     if p.suffix.lower() in VIDEO_EXTENSIONS | PHOTO_EXTENSIONS and not p.name.startswith("."))
+    times = {p: creation_time(p) if p.suffix.lower() in VIDEO_EXTENSIONS else photo_time(p) for p in sources}
     for source in sources:
-        person = next((slug for slug in PEOPLE if source.name.lower().startswith(slug)), None)
-        if person is None:
-            print(f"skipped {source.name}: the name does not start with one of {', '.join(PEOPLE)}")
+        people, sections = sections_for(source.name)
+        if not people:
+            print(f"skipped {source.name}: the name does not mention any of {', '.join(PEOPLE)}")
             continue
         if (source.name, source.stat().st_size) in known:
             print(f"already added: {source.name}")
@@ -77,12 +119,13 @@ def main() -> int:
         uuid = str(uuidlib.uuid4()).upper()
         original = year_dir / "originals" / f"{uuid}{source.suffix.lower()}"
         shutil.copy2(source, original)
-        built = build_video(year_dir, original, uuid)
+        is_video = source.suffix.lower() in VIDEO_EXTENSIONS
+        built = build_video(year_dir, original, uuid) if is_video else build_photo(year_dir, original, uuid)
         added.append({"uuid": uuid, "year": year, "original": f"{year}/originals/{original.name}",
                       "original_bytes": original.stat().st_size, "original_filename": source.name,
-                      "taken_at": taken_at, "people": [person], "place_in": {person: position}, "title": "", **built})
+                      "taken_at": taken_at, "people": people, "place_in": {slug: position for slug in sections}, "title": "", **built})
         added_path.write_text(json.dumps({"year": year, "items": added}, indent=1))
-        print(f"added {source.name} -> {uuid} ({person}, {built['duration']}s, taken {taken_at})")
+        print(f"added {source.name} -> {uuid} ({', '.join(sections)}, {str(built.get('duration', '')) + 's, ' if is_video else ''}taken {taken_at})")
     return 0
 
 

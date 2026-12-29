@@ -62,4 +62,18 @@ class SelectionPicker
         }
         return $candidates;
     }
+
+    /**
+     * Puts the videos ahead of the photos, keeping each group's order.
+     *
+     * @param int[] $ids
+     * @param array<int,string> $kindById media id => 'photo' | 'video'
+     * @return int[]
+     */
+    public static function videosFirst(array $ids, array $kindById): array
+    {
+        $videos = array_values(array_filter($ids, fn ($id) => ($kindById[$id] ?? '') === 'video'));
+        $photos = array_values(array_filter($ids, fn ($id) => ($kindById[$id] ?? '') !== 'video'));
+        return array_merge($videos, $photos);
+    }
 }
