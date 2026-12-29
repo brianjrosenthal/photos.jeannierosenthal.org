@@ -14,6 +14,12 @@ export interface FitRule {
   scale?: number;
   centerX?: number;
   centerY?: number;
+  /**
+   * With fit 'contain' and no `scale`: zoom in as far as this box of the image
+   * ([left, top, right, bottom] in percent) still fits the screen, at most `maxScale`.
+   */
+  keep?: number[];
+  maxScale?: number;
   alignX?: 'left' | 'center' | 'right';
   alignY?: 'top' | 'center' | 'bottom';
 }
@@ -49,6 +55,8 @@ export interface MediaItem {
    * category, the middle of the family's faces in Family.
    */
   focus?: { x: number; y: number };
+  /** The box around those faces, with a margin: [left, top, right, bottom] in percent. */
+  keep?: number[];
   /** Positioning set by hand in the admin; wins over `focus` and the site defaults. */
   display?: { wide?: FitRule; narrow?: FitRule };
 }
@@ -127,9 +135,12 @@ export function monthYear(takenAt?: string): string {
 }
 
 /** The display rule, re-centered on the item's faces when their position is known. */
-function centeredOn<T extends FitRule>(rule: T, focus?: { x: number; y: number }): T {
+function centeredOn<T extends FitRule>(rule: T, focus?: { x: number; y: number }, keep?: number[]): T {
   if (!focus || !Number.isFinite(focus.x) || !Number.isFinite(focus.y)) return rule;
-  return { ...rule, centerX: focus.x, centerY: focus.y };
+  const centered = { ...rule, centerX: focus.x, centerY: focus.y };
+  // A picture shown whole is zoomed in a little, as far as the faces allow.
+  if (rule.fit === 'contain' && keep?.length === 4) return { ...centered, keep, maxScale: siteConfig.autoZoomMax };
+  return centered;
 }
 
 function toSlide(item: MediaItem): Slide | undefined {
@@ -147,8 +158,8 @@ function toSlide(item: MediaItem): Slide | undefined {
     height,
     caption: [(item.title ?? '').trim(), monthYear(item.takenAt)].filter(Boolean).join(' · '),
     download: mediaUrl(item.original),
-    wide: item.display?.wide ?? centeredOn(siteConfig.display.wide[orientation], item.focus),
-    narrow: item.display?.narrow ?? centeredOn(siteConfig.display.narrow[orientation], item.focus),
+    wide: item.display?.wide ?? centeredOn(siteConfig.display.wide[orientation], item.focus, item.keep),
+    narrow: item.display?.narrow ?? centeredOn(siteConfig.display.narrow[orientation], item.focus, item.keep),
   };
 }
 

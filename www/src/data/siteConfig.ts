@@ -75,6 +75,14 @@ export const siteConfig = {
     },
   } satisfies Record<'wide' | 'narrow', Record<'landscape' | 'portrait', FitRule & { fit: Fit }>>,
 
+  /**
+   * A picture shown whole ('contain') whose faces are known is zoomed in
+   * automatically: as far as the faces (plus a margin) still fit the screen,
+   * but at most this much. 1 turns it off. Keep in step with
+   * AUTOMATIC_MAXIMUM_ZOOM in the admin's lib/DisplayRule.php.
+   */
+  autoZoomMax: 1.5,
+
   /** Color behind letterboxed / pillarboxed media and between slides. */
   backgroundColor: '#000',
 

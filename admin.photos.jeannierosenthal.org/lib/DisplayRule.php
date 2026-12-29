@@ -13,6 +13,12 @@ class DisplayRule
     public const VIEWPORTS = ['wide', 'narrow'];
     public const MINIMUM_SCALE = 1.0;
     public const MAXIMUM_SCALE = 4.0;
+    /**
+     * When the whole picture is shown and the faces are known, the site zooms in
+     * automatically, at most this much, and never so far that a face leaves the
+     * screen. Keep in step with `autoZoomMax` in www/src/data/siteConfig.ts.
+     */
+    public const AUTOMATIC_MAXIMUM_ZOOM = 1.5;
 
     /**
      * The site's defaults. Keep in step with `display` in www/src/data/siteConfig.ts,
@@ -33,15 +39,23 @@ class DisplayRule
      * The rule the site uses when nothing was set by hand: the default fit for
      * the photo's shape, centered on the faces when their position is known.
      *
+     * A "contain" rule also carries `keep` (the box that must stay in view) and
+     * `maxScale`, from which the screen works out how far it can zoom in.
+     *
      * @param array{x:float,y:float}|null $focus
-     * @return array{fit:string,scale:float,centerX:float,centerY:float}
+     * @param array{0:float,1:float,2:float,3:float}|null $keepBox [left, top, right, bottom] in percent
+     * @return array{fit:string,scale:float,centerX:float,centerY:float,keep?:array,maxScale?:float}
      */
-    public static function automatic(string $viewport, int $width, int $height, ?array $focus): array
+    public static function automatic(string $viewport, int $width, int $height, ?array $focus, ?array $keepBox = null): array
     {
         $rule = self::DEFAULTS[$viewport][$height > $width ? 'portrait' : 'landscape'];
         if ($focus !== null) {
             $rule['centerX'] = (float) $focus['x'];
             $rule['centerY'] = (float) $focus['y'];
+        }
+        if ($keepBox !== null && $rule['fit'] === 'contain') {
+            $rule['keep'] = $keepBox;
+            $rule['maxScale'] = self::AUTOMATIC_MAXIMUM_ZOOM;
         }
         return $rule;
     }

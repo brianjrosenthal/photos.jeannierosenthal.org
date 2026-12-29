@@ -183,7 +183,10 @@
     };
     function customize() {                      // any hand change starts from what is shown now
       var entry = positioning[viewport];
-      if (!entry.custom) entry.custom = Object.assign({}, entry.automatic);
+      if (!entry.custom) {
+        var a = entry.automatic;
+        entry.custom = { fit: a.fit, scale: Math.round(effectiveZoom(viewport) * 100) / 100, centerX: a.centerX, centerY: a.centerY };
+      }
       return entry.custom;
     }
     p.radios.forEach(function (radio) {
@@ -211,12 +214,30 @@
 
   function currentRule(viewport) { return positioning[viewport].custom || positioning[viewport].automatic; }
 
+  /**
+   * The zoom on top of the fit. An automatic "whole picture" rule carries the box
+   * around the faces (keep) instead of a fixed zoom: zoom in as far as that box
+   * still fits, at most maxScale and never past filling the frame. Same sum as
+   * layoutMedia() in the public slideshow.
+   */
+  function effectiveZoom(viewport) {
+    var stage = panes[viewport].stage;
+    var rule = currentRule(viewport);
+    if (rule.fit !== 'contain' || !rule.keep) return Number(rule.scale) || 1;
+    var sx = stage.clientWidth / positioning.width;
+    var sy = stage.clientHeight / positioning.height;
+    var s = Math.min(sx, sy);
+    var keepWidth = (rule.keep[2] - rule.keep[0]) / 100 * positioning.width * s;
+    var keepHeight = (rule.keep[3] - rule.keep[1]) / 100 * positioning.height * s;
+    return Math.max(1, Math.min(rule.maxScale || 1, Math.max(sx, sy) / s, stage.clientWidth / keepWidth, stage.clientHeight / keepHeight));
+  }
+
   function renderedSize(viewport) {
     var stage = panes[viewport].stage;
     var rule = currentRule(viewport);
     var sx = stage.clientWidth / positioning.width;
     var sy = stage.clientHeight / positioning.height;
-    var s = (rule.fit === 'cover' ? Math.max(sx, sy) : Math.min(sx, sy)) * (Number(rule.scale) || 1);
+    var s = (rule.fit === 'cover' ? Math.max(sx, sy) : Math.min(sx, sy)) * effectiveZoom(viewport);
     return { width: positioning.width * s, height: positioning.height * s };
   }
 
@@ -239,8 +260,9 @@
     p.image.style.height = size.height + 'px';
     p.image.style.transform = 'translate(' + place(size.width, p.stage.clientWidth, rule.centerX) + 'px,' + place(size.height, p.stage.clientHeight, rule.centerY) + 'px)';
     p.radios.forEach(function (radio) { radio.checked = radio.value === rule.fit; });
-    p.zoom.value = rule.scale;
-    p.zoomOutput.textContent = Number(rule.scale).toFixed(2) + '×';
+    var zoom = effectiveZoom(viewport);
+    p.zoom.value = zoom;
+    p.zoomOutput.textContent = zoom.toFixed(2) + '×';
     var isCustom = Boolean(positioning[viewport].custom);
     p.state.textContent = isCustom ? '· custom' : '· automatic';
     p.reset.disabled = !isCustom;

@@ -37,4 +37,12 @@ class DisplayRuleTest
         assert_same(['fit' => 'cover', 'scale' => 1.5, 'centerX' => 40.0, 'centerY' => 25.0], DisplayRule::fromSelectionRow($row, 'wide'));
         assert_same(null, DisplayRule::fromSelectionRow($row, 'narrow'));
     }
+
+    public function testAutomaticContainRuleCarriesTheKeepBoxForAutoZoom(): void
+    {
+        $rule = DisplayRule::automatic('narrow', 4032, 3024, ['x' => 30.0, 'y' => 40.0], [10.0, 20.0, 60.0, 80.0]);
+        assert_same(['contain', [10.0, 20.0, 60.0, 80.0], 1.5], [$rule['fit'], $rule['keep'], $rule['maxScale']]);
+        // A picture that already fills the screen is not zoomed.
+        assert_same(false, isset(DisplayRule::automatic('wide', 4032, 3024, ['x' => 30.0, 'y' => 40.0], [10.0, 20.0, 60.0, 80.0])['keep']));
+    }
 }

@@ -30,4 +30,16 @@ class FocalPointTest
         assert_same(['brian' => [0.25, 0.4], 'eve' => [0.6, 0.5]], FocalPoint::parseFacePositions('brian:0.2500:0.4000,eve:0.6000:0.5000'));
         assert_same([], FocalPoint::parseFacePositions(null));
     }
+
+    public function testKeepBoxSurroundsAllFacesInFamily(): void
+    {
+        assert_same([10.0, 18.0, 80.0, 68.0], FocalPoint::keepBoxForCategory(self::FACES, null));
+    }
+
+    public function testKeepBoxIsJustThePersonInTheirCategoryAndStaysInsideThePicture(): void
+    {
+        assert_same([50.0, 38.0, 70.0, 68.0], FocalPoint::keepBoxForCategory(self::FACES, 'eve'));
+        assert_same([0.0, 78.0, 15.0, 100.0], FocalPoint::keepBoxForCategory(['eve' => [0.05, 0.9]], 'eve'));
+        assert_same(null, FocalPoint::keepBoxForCategory([], null));
+    }
 }

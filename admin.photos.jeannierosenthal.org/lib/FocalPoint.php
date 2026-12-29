@@ -31,6 +31,36 @@ class FocalPoint
         return ['x' => round($x * 100, 1), 'y' => round($y * 100, 1)];
     }
 
+    /** Room left around the faces (percent of the picture) for hair, shoulders and a little air. */
+    private const KEEP_MARGIN_SIDES = 10.0;
+    private const KEEP_MARGIN_ABOVE = 12.0;
+    private const KEEP_MARGIN_BELOW = 18.0;
+
+    /**
+     * The part of the picture that must stay in view when the site zooms in:
+     * the faces that matter in the category (see forCategory) plus a margin.
+     *
+     * @param array<string,array{0:float,1:float}> $faces person slug => [x, y] as fractions 0..1
+     * @return array{0:float,1:float,2:float,3:float}|null [left, top, right, bottom] in percent; null when no face is known
+     */
+    public static function keepBoxForCategory(array $faces, ?string $personSlug): ?array
+    {
+        if (!$faces) {
+            return null;
+        }
+        if ($personSlug !== null && isset($faces[$personSlug])) {
+            $faces = [$faces[$personSlug]];
+        }
+        $xs = array_map(fn (array $face) => $face[0] * 100, array_values($faces));
+        $ys = array_map(fn (array $face) => $face[1] * 100, array_values($faces));
+        return [
+            round(max(0.0, min($xs) - self::KEEP_MARGIN_SIDES), 1),
+            round(max(0.0, min($ys) - self::KEEP_MARGIN_ABOVE), 1),
+            round(min(100.0, max($xs) + self::KEEP_MARGIN_SIDES), 1),
+            round(min(100.0, max($ys) + self::KEEP_MARGIN_BELOW), 1),
+        ];
+    }
+
     /**
      * Parses "brian:0.2500:0.4000,eve:0.6000:0.5000" (as built in SQL).
      *

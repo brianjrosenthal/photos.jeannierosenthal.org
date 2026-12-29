@@ -297,9 +297,11 @@ class SelectionManagement
             'takenAt' => str_replace(' ', 'T', $media['taken_at']),
             'people' => $media['people_slugs'] ? explode(',', $media['people_slugs']) : [],
         ];
-        $focus = FocalPoint::forCategory(FocalPoint::parseFacePositions($media['face_positions'] ?? null), $personSlug);
+        $faces = FocalPoint::parseFacePositions($media['face_positions'] ?? null);
+        $focus = FocalPoint::forCategory($faces, $personSlug);
         if ($focus !== null) {
             $item['focus'] = $focus;
+            $item['keep'] = FocalPoint::keepBoxForCategory($faces, $personSlug);
         }
         // Positioning set by hand in the admin wins over the automatic centering.
         foreach (DisplayRule::VIEWPORTS as $viewport) {

@@ -74,15 +74,15 @@ class SelectionUIManager
      */
     private function describePositioning(array $media, array $category): array
     {
-        $focus = FocalPoint::forCategory(
-            FocalPoint::parseFacePositions($media['face_positions'] ?? null),
-            $category['person_id'] === null ? null : $category['slug']
-        );
+        $faces = FocalPoint::parseFacePositions($media['face_positions'] ?? null);
+        $personSlug = $category['person_id'] === null ? null : $category['slug'];
+        $focus = FocalPoint::forCategory($faces, $personSlug);
+        $keepBox = FocalPoint::keepBoxForCategory($faces, $personSlug);
         $positioning = ['width' => (int) $media['width'], 'height' => (int) $media['height'], 'isCustom' => false];
         foreach (DisplayRule::VIEWPORTS as $viewport) {
             $custom = DisplayRule::fromSelectionRow($media, $viewport);
             $positioning[$viewport] = [
-                'automatic' => DisplayRule::automatic($viewport, (int) $media['width'], (int) $media['height'], $focus),
+                'automatic' => DisplayRule::automatic($viewport, (int) $media['width'], (int) $media['height'], $focus, $keepBox),
                 'custom' => $custom,
             ];
             $positioning['isCustom'] = $positioning['isCustom'] || $custom !== null;
