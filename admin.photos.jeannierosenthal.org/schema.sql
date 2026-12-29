@@ -137,7 +137,7 @@ CREATE TABLE email_log (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 INSERT INTO people (slug, name, sort_order) VALUES
-  ('brian', 'Brian', 1), ('jeannie', 'Jeannie', 2), ('lilly', 'Lilly', 3),
+  ('jeannie', 'Jeannie', 1), ('brian', 'Brian', 2), ('lilly', 'Lilly', 3),
   ('charlie', 'Charlie', 4), ('eve', 'Eve', 5);
 
 INSERT INTO categories (slug, name, person_id, type, sort_order)
