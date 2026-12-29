@@ -108,9 +108,7 @@ def main() -> int:
         if (source.name, source.stat().st_size) in known:
             print(f"already added: {source.name}")
             continue
-        # A clip trimmed later carries the day it was trimmed; use the earliest time in the folder for those.
-        in_year = sorted(t for t in times.values() if t and t.startswith(str(year)))
-        taken_at = times[source] if times[source] in in_year[:max(1, len(in_year) - 1)] or len(in_year) == 1 else (in_year[0] if in_year else None)
+        taken_at = times[source] if times[source] and times[source].startswith(str(year)) else None
         if taken_at is None and fallback_date:
             taken_at = f"{fallback_date}T12:00:00"
         if taken_at is None:
