@@ -146,6 +146,7 @@
       fields[viewport + '_scale'] = rule ? rule.scale : '';
       fields[viewport + '_center_x'] = rule ? rule.centerX : '';
       fields[viewport + '_center_y'] = rule ? rule.centerY : '';
+      fields[viewport + '_max_crop'] = rule && rule.maxCrop != null ? rule.maxCrop : '';
     });
     postBoardChange('/selections/restore_ajax.php', fields)
       .catch(function () { removals.push(removal); })   // still undoable after an error
@@ -177,7 +178,11 @@
       image: pane.querySelector('img'),
       radios: pane.querySelectorAll('input[type=radio]'),
       zoom: pane.querySelector('input[type=range]'),
-      zoomOutput: pane.querySelector('output'),
+      zoomOutput: pane.querySelector('.position-zoom output'),
+      crop: pane.querySelector('.position-crop input'),
+      cropLabel: pane.querySelector('.position-crop'),
+      cropOutput: pane.querySelector('.position-crop output'),
+      shape: pane.querySelector('.position-shape select'),
       state: pane.querySelector('.position-state'),
       reset: pane.querySelector('.position-reset')
     };
@@ -186,6 +191,7 @@
       if (!entry.custom) {
         var a = entry.automatic;
         entry.custom = { fit: a.fit, scale: Math.round(effectiveZoom(viewport) * 100) / 100, centerX: a.centerX, centerY: a.centerY };
+        if (a.maxCrop != null) entry.custom.maxCrop = a.maxCrop;
       }
       return entry.custom;
     }
@@ -193,6 +199,17 @@
       radio.addEventListener('change', function () { customize().fit = radio.value; renderPane(viewport); });
     });
     p.zoom.addEventListener('input', function () { customize().scale = Number(p.zoom.value); renderPane(viewport); });
+    p.crop.addEventListener('input', function () {
+      var rule = customize();
+      if (Number(p.crop.value) >= 100) delete rule.maxCrop; else rule.maxCrop = Number(p.crop.value) / 100;
+      renderPane(viewport);
+    });
+    if (p.shape) {
+      p.shape.addEventListener('change', function () {
+        p.stage.style.height = Math.round(p.stage.clientWidth / Number(p.shape.value)) + 'px';
+        renderPane(viewport);
+      });
+    }
     p.reset.addEventListener('click', function () { positioning[viewport].custom = null; renderPane(viewport); });
 
     var drag = null;
@@ -232,12 +249,18 @@
     return Math.max(1, Math.min(rule.maxScale || 1, Math.max(sx, sy) / s, stage.clientWidth / keepWidth, stage.clientHeight / keepHeight));
   }
 
+  /** Same sum as layoutMedia() in the public slideshow. */
   function renderedSize(viewport) {
     var stage = panes[viewport].stage;
     var rule = currentRule(viewport);
     var sx = stage.clientWidth / positioning.width;
     var sy = stage.clientHeight / positioning.height;
-    var s = (rule.fit === 'cover' ? Math.max(sx, sy) : Math.min(sx, sy)) * effectiveZoom(viewport);
+    var s = rule.fit === 'cover' ? Math.max(sx, sy) : Math.min(sx, sy);
+    if (rule.fit === 'cover' && rule.maxCrop != null) {
+      var keep = 1 - rule.maxCrop;   // at least this share of each side stays visible
+      s = Math.max(Math.min(sx, sy), Math.min(s, sx / keep, sy / keep));
+    }
+    s *= effectiveZoom(viewport);
     return { width: positioning.width * s, height: positioning.height * s };
   }
 
@@ -260,6 +283,10 @@
     p.image.style.height = size.height + 'px';
     p.image.style.transform = 'translate(' + place(size.width, p.stage.clientWidth, rule.centerX) + 'px,' + place(size.height, p.stage.clientHeight, rule.centerY) + 'px)';
     p.radios.forEach(function (radio) { radio.checked = radio.value === rule.fit; });
+    var crop = rule.maxCrop == null ? 100 : Math.round(rule.maxCrop * 100);
+    p.crop.value = crop;
+    p.cropOutput.textContent = crop >= 100 ? 'no limit' : crop + '%';
+    p.cropLabel.hidden = rule.fit !== 'cover';
     var zoom = effectiveZoom(viewport);
     p.zoom.value = zoom;
     p.zoomOutput.textContent = zoom.toFixed(2) + '×';
@@ -289,6 +316,7 @@
       fields[viewport + '_scale'] = rule ? rule.scale : '';
       fields[viewport + '_center_x'] = rule ? rule.centerX : '';
       fields[viewport + '_center_y'] = rule ? rule.centerY : '';
+      fields[viewport + '_max_crop'] = rule && rule.maxCrop != null ? rule.maxCrop : '';
     });
     postBoardChange('/selections/save_position_ajax.php', fields)
       .then(function () { positionDialog.close(); })

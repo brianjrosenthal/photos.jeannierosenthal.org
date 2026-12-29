@@ -119,14 +119,26 @@ echo PageLayout::renderHeader($request->category['name'] . ' ' . $request->year,
 <dialog id="position-dialog">
   <form id="position-form">
     <h2>Position on the site</h2>
-    <p class="hint">Each frame shows what a visitor sees. Drag the picture to choose what stays in view. “Automatic” centers on the faces.</p>
+    <p class="hint">Each frame shows what a visitor sees. Drag the picture to choose what stays in view. “Automatic” centers on the faces,
+      and on computers fills the screen but crops at most 15% of a landscape picture.</p>
     <div class="position-panes">
       <?php foreach (['wide' => 'Computer (wide screen)', 'narrow' => 'Phone (narrow screen)'] as $viewport => $label): ?>
       <fieldset class="position-pane" data-viewport="<?= $viewport ?>">
         <legend><?= h($label) ?> <span class="position-state"></span></legend>
+        <?php if ($viewport === 'wide'): ?>
+        <label class="position-shape">Preview as
+          <select>
+            <option value="1.6">laptop (16:10)</option>
+            <option value="1.778" selected>monitor (16:9)</option>
+            <option value="2.333">very wide window (21:9)</option>
+            <option value="1.333">narrow window (4:3)</option>
+          </select></label>
+        <?php endif; ?>
         <div class="position-stage"><img alt="" draggable="false"></div>
         <label><input type="radio" name="<?= $viewport ?>_fit_choice" value="cover"> Fill the screen</label>
         <label><input type="radio" name="<?= $viewport ?>_fit_choice" value="contain"> Show the whole picture</label>
+        <label class="position-crop">Crop at most <input type="range" min="0" max="100" step="5"> <output></output>
+          <span class="hint">of the picture; past that the screen shows bars. 100% = fill whatever it takes.</span></label>
         <label class="position-zoom">Zoom <input type="range" min="<?= DisplayRule::MINIMUM_SCALE ?>" max="<?= DisplayRule::MAXIMUM_SCALE ?>" step="0.05"> <output></output></label>
         <button type="button" class="secondary position-reset">Back to automatic</button>
       </fieldset>

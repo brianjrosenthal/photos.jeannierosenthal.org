@@ -6,6 +6,8 @@ declare(strict_types=1);
  *   fit      'cover' fills the screen (cropping), 'contain' shows the whole photo
  *   scale    extra zoom on top of the fit (1 = none)
  *   centerX / centerY   the point of the photo kept at the middle of the screen, in percent
+ *   maxCrop  with 'cover' only: crop at most this share of the picture's height (or width),
+ *            0..1; past that the screen shows bars instead. Absent = crop as much as needed.
  * There is one rule for wide screens (computers) and one for narrow screens (phones).
  */
 class DisplayRule
@@ -26,7 +28,8 @@ class DisplayRule
      */
     private const DEFAULTS = [
         'wide' => [
-            'landscape' => ['fit' => 'cover', 'scale' => 1.0, 'centerX' => 50.0, 'centerY' => 35.0],
+            // Fill the screen, but on a very wide window crop at most 15% of the height.
+            'landscape' => ['fit' => 'cover', 'scale' => 1.0, 'centerX' => 50.0, 'centerY' => 35.0, 'maxCrop' => 0.15],
             'portrait' => ['fit' => 'contain', 'scale' => 1.0, 'centerX' => 50.0, 'centerY' => 50.0],
         ],
         'narrow' => [
@@ -61,12 +64,13 @@ class DisplayRule
     }
 
     /**
-     * Checks a rule typed in the admin. All four values are required.
+     * Checks a rule typed in the admin. Fit, zoom and center are required;
+     * maxCrop (0..1) is optional and only kept with 'cover' ('' or null = no limit).
      *
-     * @return array{fit:string,scale:float,centerX:float,centerY:float}
+     * @return array{fit:string,scale:float,centerX:float,centerY:float,maxCrop?:float}
      * @throws InvalidArgumentException
      */
-    public static function fromInput(mixed $fit, mixed $scale, mixed $centerX, mixed $centerY): array
+    public static function fromInput(mixed $fit, mixed $scale, mixed $centerX, mixed $centerY, mixed $maxCrop = null): array
     {
         if (!in_array($fit, ['cover', 'contain'], true)) {
             throw new InvalidArgumentException('The fit must be "cover" or "contain".');
@@ -82,7 +86,27 @@ class DisplayRule
         if ((float) $centerX < 0 || (float) $centerX > 100 || (float) $centerY < 0 || (float) $centerY > 100) {
             throw new InvalidArgumentException('The center must be between 0 and 100 percent.');
         }
-        return ['fit' => $fit, 'scale' => round((float) $scale, 2), 'centerX' => round((float) $centerX, 2), 'centerY' => round((float) $centerY, 2)];
+        $rule = ['fit' => $fit, 'scale' => round((float) $scale, 2), 'centerX' => round((float) $centerX, 2), 'centerY' => round((float) $centerY, 2)];
+        if ($fit === 'cover' && $maxCrop !== null && $maxCrop !== '') {
+            if (!is_numeric($maxCrop) || (float) $maxCrop < 0 || (float) $maxCrop > 1) {
+                throw new InvalidArgumentException('The most that may be cropped must be between 0% and 100%.');
+            }
+            if ((float) $maxCrop < 1) {   // 100% is the same as no limit
+                $rule['maxCrop'] = round((float) $maxCrop, 3);
+            }
+        }
+        return $rule;
+    }
+
+    /** Reads a rule posted by the admin's position editor as "<viewport>_fit" etc.; null when automatic. */
+    public static function fromPost(array $post, string $viewport): ?array
+    {
+        $fit = (string) ($post[$viewport . '_fit'] ?? '');
+        if ($fit === '') {
+            return null;
+        }
+        return self::fromInput($fit, $post[$viewport . '_scale'] ?? null, $post[$viewport . '_center_x'] ?? null,
+            $post[$viewport . '_center_y'] ?? null, $post[$viewport . '_max_crop'] ?? null);
     }
 
     /**
@@ -95,11 +119,15 @@ class DisplayRule
         if (($row[$viewport . '_fit'] ?? null) === null) {
             return null;
         }
-        return [
+        $rule = [
             'fit' => $row[$viewport . '_fit'],
             'scale' => (float) $row[$viewport . '_scale'],
             'centerX' => (float) $row[$viewport . '_center_x'],
             'centerY' => (float) $row[$viewport . '_center_y'],
         ];
+        if (($row[$viewport . '_max_crop'] ?? null) !== null) {
+            $rule['maxCrop'] = (float) $row[$viewport . '_max_crop'];
+        }
+        return $rule;
     }
 }

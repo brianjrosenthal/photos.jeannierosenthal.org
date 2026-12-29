@@ -14,13 +14,7 @@ try {
     $request = SelectionRequest::fromInput($_POST, $selections);
     $rules = [];
     foreach (DisplayRule::VIEWPORTS as $viewport) {
-        $fit = (string) ($_POST[$viewport . '_fit'] ?? '');
-        $rules[$viewport] = $fit === '' ? null : DisplayRule::fromInput(
-            $fit,
-            $_POST[$viewport . '_scale'] ?? null,
-            $_POST[$viewport . '_center_x'] ?? null,
-            $_POST[$viewport . '_center_y'] ?? null
-        );
+        $rules[$viewport] = DisplayRule::fromPost($_POST, $viewport);
     }
     $selections->restoreRemovedMedia(
         $ctx, $request->year, (int) $request->category['id'], (int) ($_POST['media_id'] ?? 0),

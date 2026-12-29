@@ -65,8 +65,8 @@ class SelectionManagement
     {
         $statement = $this->pdo->prepare(
             'SELECT ' . self::MEDIA_COLUMNS_SQL . ', s.position,
-                    s.wide_fit, s.wide_scale, s.wide_center_x, s.wide_center_y,
-                    s.narrow_fit, s.narrow_scale, s.narrow_center_x, s.narrow_center_y
+                    s.wide_fit, s.wide_scale, s.wide_center_x, s.wide_center_y, s.wide_max_crop,
+                    s.narrow_fit, s.narrow_scale, s.narrow_center_x, s.narrow_center_y, s.narrow_max_crop
              FROM selections s JOIN media m ON m.id = s.media_id
              WHERE s.year = ? AND s.category_id = ?
              ORDER BY s.position, s.id'
@@ -177,13 +177,13 @@ class SelectionManagement
         }
         $statement = $this->pdo->prepare(
             'UPDATE selections SET
-                wide_fit = ?, wide_scale = ?, wide_center_x = ?, wide_center_y = ?,
-                narrow_fit = ?, narrow_scale = ?, narrow_center_x = ?, narrow_center_y = ?
+                wide_fit = ?, wide_scale = ?, wide_center_x = ?, wide_center_y = ?, wide_max_crop = ?,
+                narrow_fit = ?, narrow_scale = ?, narrow_center_x = ?, narrow_center_y = ?, narrow_max_crop = ?
              WHERE year = ? AND category_id = ? AND media_id = ?'
         );
         $statement->execute([
-            $wide['fit'] ?? null, $wide['scale'] ?? null, $wide['centerX'] ?? null, $wide['centerY'] ?? null,
-            $narrow['fit'] ?? null, $narrow['scale'] ?? null, $narrow['centerX'] ?? null, $narrow['centerY'] ?? null,
+            $wide['fit'] ?? null, $wide['scale'] ?? null, $wide['centerX'] ?? null, $wide['centerY'] ?? null, $wide['maxCrop'] ?? null,
+            $narrow['fit'] ?? null, $narrow['scale'] ?? null, $narrow['centerX'] ?? null, $narrow['centerY'] ?? null, $narrow['maxCrop'] ?? null,
             $year, $categoryId, $mediaId,
         ]);
         $this->activityLog->record($ctx, 'selection.set_display', 'media', $mediaId,

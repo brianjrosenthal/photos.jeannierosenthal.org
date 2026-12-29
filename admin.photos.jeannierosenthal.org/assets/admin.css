@@ -103,3 +103,6 @@ button.link-button { border: 0; background: none; color: var(--accent); padding:
 .undo-bar[hidden] { display: none; }
 .undo-bar .hint { margin: 0; }
 .undo-bar .link-button { font-weight: 600; }
+.position-crop, .position-shape { display: grid; gap: 4px; }
+.position-crop[hidden] { display: none; }
+.position-crop .hint { margin: 0; font-size: 12px; }

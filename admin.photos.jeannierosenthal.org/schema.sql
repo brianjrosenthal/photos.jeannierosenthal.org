@@ -89,10 +89,12 @@ CREATE TABLE selections (
   wide_scale DECIMAL(4,2) NULL,
   wide_center_x DECIMAL(5,2) NULL,
   wide_center_y DECIMAL(5,2) NULL,
+  wide_max_crop DECIMAL(4,3) NULL,   -- "fill the screen" crops at most this share (0..1); NULL = no limit
   narrow_fit ENUM('cover','contain') NULL,
   narrow_scale DECIMAL(4,2) NULL,
   narrow_center_x DECIMAL(5,2) NULL,
   narrow_center_y DECIMAL(5,2) NULL,
+  narrow_max_crop DECIMAL(4,3) NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   UNIQUE KEY uq_selections_item (year, category_id, media_id),
   KEY idx_selections_order (year, category_id, position),

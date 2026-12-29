@@ -20,6 +20,8 @@ export interface FitRule {
    */
   keep?: number[];
   maxScale?: number;
+  /** With fit 'cover': crop at most this share (0..1) of the picture's height or width; past that, bars. */
+  maxCrop?: number;
   alignX?: 'left' | 'center' | 'right';
   alignY?: 'top' | 'center' | 'bottom';
 }

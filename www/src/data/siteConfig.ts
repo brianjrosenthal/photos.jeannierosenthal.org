@@ -66,7 +66,9 @@ export const siteConfig = {
    */
   display: {
     wide: {
-      landscape: { fit: 'cover', centerX: 50, centerY: 35 },
+      // Fill the screen, but on a very wide window crop at most 15% of the picture's
+      // height; past that, bars at the sides. Keep in step with DEFAULTS in the admin's lib/DisplayRule.php.
+      landscape: { fit: 'cover', centerX: 50, centerY: 35, maxCrop: 0.15 },
       portrait: { fit: 'contain', centerX: 50, centerY: 50 },
     },
     narrow: {

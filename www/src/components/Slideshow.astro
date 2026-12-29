@@ -164,7 +164,7 @@ const inlineCss = `
     let soundOn = false;
     try { soundOn = localStorage.getItem(cfg.soundKey) === 'on'; } catch { /* private mode etc. */ }
 
-    type FitRule = { fit?: string; scale?: number; centerX?: number; centerY?: number; keep?: number[]; maxScale?: number; alignX?: string; alignY?: string };
+    type FitRule = { fit?: string; scale?: number; centerX?: number; centerY?: number; keep?: number[]; maxScale?: number; maxCrop?: number; alignX?: string; alignY?: string };
     const mediaOf = (el: HTMLElement) => el.querySelector('.media') as HTMLVideoElement | HTMLImageElement | null;
     const videoOf = (el: HTMLElement) => (el.dataset.type === 'video' ? (mediaOf(el) as HTMLVideoElement | null) : null);
     const imageOf = (el: HTMLElement) => (el.dataset.type === 'image' ? (mediaOf(el) as HTMLImageElement | null) : null);
@@ -201,6 +201,11 @@ const inlineCss = `
         : fit === 'contain' ? Math.min(sx, sy)
         : fit === 'height' ? sy
         : sx; // 'width'
+      if (fit === 'cover' && r.maxCrop != null) {
+        // Crop at most maxCrop of each side; past that, fall back toward showing the whole picture.
+        const keepShare = 1 - Number(r.maxCrop);
+        s = Math.max(Math.min(sx, sy), Math.min(s, sx / keepShare, sy / keepShare));
+      }
       if (fit === 'contain' && r.keep?.length === 4 && !r.scale) {
         // Automatic zoom: as far as the box around the faces still fits the stage,
         // at most maxScale, and never past filling the stage.
