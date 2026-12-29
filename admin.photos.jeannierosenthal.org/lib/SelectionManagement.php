@@ -284,6 +284,29 @@ class SelectionManagement
     }
 
     /**
+     * Whether someone changed this section in the admin (added, removed, reordered,
+     * repositioned) since its last automatic pick or restore.
+     */
+    public function hasHandEditsSinceAutoPick(int $year, int $categoryId): bool
+    {
+        $last = $this->pdo->prepare(
+            "SELECT COALESCE(MAX(id), 0) FROM activity_log
+             WHERE action IN ('selection.auto_pick', 'selection.restore') AND entity_id = ?"
+        );
+        $last->execute([$categoryId]);
+        $statement = $this->pdo->prepare(
+            "SELECT 1 FROM activity_log
+             WHERE id > ? AND user_id IS NOT NULL AND action LIKE 'selection.%'
+               AND (entity_id = ? AND action = 'selection.reorder'
+                    OR details LIKE ? OR details LIKE ?)
+             LIMIT 1"
+        );
+        $statement->execute([(int) $last->fetchColumn(), $categoryId,
+            '%"category_id":' . $categoryId . ',%', '%"category_id":' . $categoryId . '}%']);
+        return (bool) $statement->fetchColumn();
+    }
+
+    /**
      * Throws away the category's current selection for the year and replaces it
      * with every eligible video (by date), then the best eligible photos (by date). A person's category
      * skips items in the Family selection; picking Family removes its items from
