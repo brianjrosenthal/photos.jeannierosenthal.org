@@ -97,3 +97,9 @@ button.link-button { border: 0; background: none; color: var(--accent); padding:
 .upload-form fieldset label { display: inline-flex; align-items: center; gap: 6px; }
 .upload-form input[type=text], .upload-form input[type=date] { font: inherit; padding: 8px 10px; border: 1px solid #c9ccd1; border-radius: 6px; }
 .upload-form button { justify-self: start; }
+
+/* Undo bar, shown after removing a photo */
+.undo-bar { position: sticky; top: 8px; z-index: 5; display: flex; align-items: center; gap: 10px; margin: 0 0 12px; padding: 8px 12px; background: #fff8e1; border: 1px solid #e6d28a; border-radius: 8px; }
+.undo-bar[hidden] { display: none; }
+.undo-bar .hint { margin: 0; }
+.undo-bar .link-button { font-weight: 600; }

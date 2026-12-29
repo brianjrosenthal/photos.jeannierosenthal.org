@@ -57,9 +57,22 @@
   board.addEventListener('click', function (event) {
     var actionButton = event.target.closest('.tile-action');
     if (actionButton) {
-      var mediaId = actionButton.closest('.tile').dataset.mediaId;
-      var endpoint = actionButton.dataset.action === 'add' ? '/selections/add_ajax.php' : '/selections/remove_ajax.php';
-      postBoardChange(endpoint, { media_id: mediaId }).catch(function () {});
+      var tile = actionButton.closest('.tile');
+      var mediaId = tile.dataset.mediaId;
+      if (actionButton.dataset.action === 'add') {
+        postBoardChange('/selections/add_ajax.php', { media_id: mediaId }).catch(function () {});
+        return;
+      }
+      // Remember where it was and how it was positioned, so the removal can be undone.
+      var positionButton = tile.querySelector('.tile-position');
+      var removal = {
+        mediaId: mediaId,
+        position: selectedIds().indexOf(mediaId) + 1,
+        positioning: positionButton ? JSON.parse(positionButton.dataset.positioning) : null
+      };
+      postBoardChange('/selections/remove_ajax.php', { media_id: mediaId })
+        .then(function () { removals.push(removal); showUndoBar(); })
+        .catch(function () {});
       return;
     }
     var titleButton = event.target.closest('.tile-title');
@@ -111,6 +124,42 @@
         titleError.textContent = error.message;
         titleError.hidden = false;
       });
+  });
+
+  // Undo for removals (Ctrl-Z / Cmd-Z, or the "Undo" bar). Kept until the page is left.
+  var removals = [];
+  var undoBar = document.getElementById('undo-bar');
+  var undoText = document.getElementById('undo-text');
+
+  function showUndoBar() {
+    undoBar.hidden = removals.length === 0;
+    undoText.textContent = removals.length === 1 ? '1 photo removed.' : removals.length + ' photos removed.';
+  }
+
+  function undoLastRemoval() {
+    var removal = removals.pop();
+    if (!removal) return;
+    var fields = { media_id: removal.mediaId, position: removal.position };
+    ['wide', 'narrow'].forEach(function (viewport) {
+      var rule = removal.positioning && removal.positioning[viewport].custom;
+      fields[viewport + '_fit'] = rule ? rule.fit : '';
+      fields[viewport + '_scale'] = rule ? rule.scale : '';
+      fields[viewport + '_center_x'] = rule ? rule.centerX : '';
+      fields[viewport + '_center_y'] = rule ? rule.centerY : '';
+    });
+    postBoardChange('/selections/restore_ajax.php', fields)
+      .catch(function () { removals.push(removal); })   // still undoable after an error
+      .finally(showUndoBar);
+  }
+
+  document.getElementById('undo-button').addEventListener('click', undoLastRemoval);
+  document.addEventListener('keydown', function (event) {
+    if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey || event.key.toLowerCase() !== 'z') return;
+    var target = event.target;
+    var typing = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
+    if (typing || document.querySelector('dialog[open]') || removals.length === 0) return;   // leave normal text undo alone
+    event.preventDefault();
+    undoLastRemoval();
   });
 
   // Position editor: one preview frame per viewport (wide = computer, narrow = phone).

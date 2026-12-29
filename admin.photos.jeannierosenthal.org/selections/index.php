@@ -86,6 +86,13 @@ echo PageLayout::renderHeader($request->category['name'] . ' ' . $request->year,
 
 <p class="flash flash-error" id="board-error" hidden></p>
 
+<?php // Shown after a removal. Undo is handled by /selections/restore_ajax.php. ?>
+<p class="undo-bar" id="undo-bar" hidden>
+  <span id="undo-text"></span>
+  <button type="button" class="link-button" id="undo-button">Undo</button>
+  <span class="hint">or press Ctrl-Z (⌘Z on a Mac)</span>
+</p>
+
 <div id="selection-board"
      data-year="<?= $request->year ?>"
      data-category="<?= h($request->category['slug']) ?>"

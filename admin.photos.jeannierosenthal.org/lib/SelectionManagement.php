@@ -136,6 +136,28 @@ class SelectionManagement
     }
 
     /**
+     * Undoes a removal: puts the item back at the place it had (1 = first),
+     * with the positioning it had.
+     *
+     * @param array{fit:string,scale:float,centerX:float,centerY:float}|null $wide
+     * @param array{fit:string,scale:float,centerX:float,centerY:float}|null $narrow
+     */
+    public function restoreRemovedMedia(UserContext $ctx, int $year, int $categoryId, int $mediaId, int $position, ?array $wide, ?array $narrow): void
+    {
+        if ($this->isMediaSelected($year, $categoryId, $mediaId)) {
+            return; // already back (e.g. undone twice)
+        }
+        $this->addMediaToSelection($ctx, $year, $categoryId, $mediaId);   // lands at the end
+        $order = array_map('intval', array_column($this->listSelectedMedia($year, $categoryId), 'id'));
+        $order = array_values(array_diff($order, [$mediaId]));
+        array_splice($order, max(0, min($position - 1, count($order))), 0, [$mediaId]);
+        $this->reorderSelection($ctx, $year, $categoryId, $order);
+        if ($wide !== null || $narrow !== null) {
+            $this->setDisplayRules($ctx, $year, $categoryId, $mediaId, $wide, $narrow);
+        }
+    }
+
+    /**
      * Sets, or with null clears (back to automatic), how a selected item is
      * positioned on wide and on narrow screens. Rules come from DisplayRule::fromInput().
      *
