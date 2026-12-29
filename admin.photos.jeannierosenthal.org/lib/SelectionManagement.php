@@ -130,8 +130,10 @@ class SelectionManagement
         if ($selectedCount >= self::MAXIMUM_SELECTED_PER_CATEGORY && !$this->isMediaSelected($year, $categoryId, $mediaId)) {
             throw new InvalidArgumentException('This category already has ' . self::MAXIMUM_SELECTED_PER_CATEGORY . ' items for ' . $year . '. Remove one before adding another.');
         }
-        $isFamilyCategory = $this->isFamilyCategory($categoryId);
-        if (!$isFamilyCategory && $this->isMediaInFamilySelection($year, $mediaId)) {
+        $categoryType = $this->getCategoryType($categoryId);
+        $isFamilyCategory = $categoryType === 'family';
+        // Only a person's section skips Family items; tags may share them.
+        if ($categoryType === 'person' && $this->isMediaInFamilySelection($year, $mediaId)) {
             throw new InvalidArgumentException('This item is already in the Family selection, so it is not repeated in a person\'s section.');
         }
         $next = $this->pdo->prepare('SELECT COALESCE(MAX(position), 0) + 1 FROM selections WHERE year = ? AND category_id = ?');
@@ -438,13 +440,18 @@ class SelectionManagement
 
     private function isFamilyCategory(int $categoryId): bool
     {
+        return $this->getCategoryType($categoryId) === 'family';
+    }
+
+    private function getCategoryType(int $categoryId): string
+    {
         $statement = $this->pdo->prepare('SELECT type FROM categories WHERE id = ?');
         $statement->execute([$categoryId]);
         $row = $statement->fetch();
         if (!$row) {
             throw new InvalidArgumentException("Unknown category $categoryId");
         }
-        return $row['type'] === 'family';
+        return $row['type'];
     }
 
     private function isMediaInFamilySelection(int $year, int $mediaId): bool
