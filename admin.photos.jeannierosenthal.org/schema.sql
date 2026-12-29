@@ -29,8 +29,13 @@ CREATE TABLE categories (
   slug VARCHAR(50) NOT NULL,
   name VARCHAR(100) NOT NULL,
   person_id INT UNSIGNED NULL,
+  -- 'family': everyone; 'person': one person (person_id); 'tag': a theme for one year
+  -- (India, Cruise, ...), whose candidates are chosen by rule_json (see lib/TagRule.php).
+  type ENUM('family','person','tag') NOT NULL DEFAULT 'person',
+  year SMALLINT UNSIGNED NULL,          -- tags: the year they belong to; NULL = every year
+  rule_json TEXT NULL,
   sort_order INT NOT NULL DEFAULT 0,
-  UNIQUE KEY uq_categories_slug (slug),
+  UNIQUE KEY uq_categories_slug_year (slug, year),
   CONSTRAINT fk_categories_person FOREIGN KEY (person_id) REFERENCES people (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
@@ -135,6 +140,6 @@ INSERT INTO people (slug, name, sort_order) VALUES
   ('brian', 'Brian', 1), ('jeannie', 'Jeannie', 2), ('lilly', 'Lilly', 3),
   ('charlie', 'Charlie', 4), ('eve', 'Eve', 5);
 
-INSERT INTO categories (slug, name, person_id, sort_order)
-  SELECT 'family', 'Family', NULL, 0
-  UNION ALL SELECT slug, name, id, sort_order FROM people ORDER BY 4;
+INSERT INTO categories (slug, name, person_id, type, sort_order)
+  SELECT 'family', 'Family', NULL, 'family', 0
+  UNION ALL SELECT slug, name, id, 'person', sort_order FROM people ORDER BY 5;

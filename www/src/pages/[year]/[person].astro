@@ -1,11 +1,13 @@
 ---
-// /2026/lilly/ = one person's slideshow for that year.
+// /2026/lilly/ or /2026/india/ = one person's or one tag's slideshow for that year.
 import YearPage from '../../components/YearPage.astro';
-import { years, people } from '../../data/siteData';
+import { years, sectionsFor, FAMILY } from '../../data/siteData';
 
 export function getStaticPaths() {
   return years.flatMap((year) =>
-    people.map((p) => ({ params: { year: String(year), person: p.slug }, props: { year, person: p.slug } })),
+    sectionsFor(year)
+      .filter((s) => s.slug !== FAMILY)
+      .map((s) => ({ params: { year: String(year), person: s.slug }, props: { year, person: s.slug } })),
   );
 }
 

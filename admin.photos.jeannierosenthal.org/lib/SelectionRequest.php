@@ -15,7 +15,7 @@ class SelectionRequest
         if ($year < 1900 || $year > 2200) {
             throw new InvalidArgumentException('A year is required.');
         }
-        $category = $selections->getCategoryBySlug((string) ($input['category'] ?? ''));
+        $category = $selections->getCategoryBySlug((string) ($input['category'] ?? ''), $year);
         return new SelectionRequest($year, $category, SelectionUIManager::normalizePool($input['pool'] ?? null));
     }
 

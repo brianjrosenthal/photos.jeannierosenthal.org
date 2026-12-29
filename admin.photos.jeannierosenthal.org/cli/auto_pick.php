@@ -17,7 +17,7 @@ try {
     $selections = AppServices::selectionManagement();
     $wanted = array_slice($arguments, 1);
     $existing = $selections->countSelectedByCategory($year);
-    foreach ($selections->listCategories() as $category) {
+    foreach ($selections->listCategories($year) as $category) {
         if ($wanted && !in_array($category['slug'], $wanted, true)) {
             continue;
         }

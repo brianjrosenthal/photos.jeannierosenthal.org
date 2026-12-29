@@ -39,7 +39,7 @@ try {
         $sections = [];
         $placeIn = (array) ($item['place_in'] ?? array_fill_keys((array) ($item['put_first_in'] ?? []), 1));
         foreach ($placeIn as $slug => $position) {
-            $category = $selections->getCategoryBySlug((string) $slug);
+            $category = $selections->getCategoryBySlug((string) $slug, (int) $item['year']);
             if ($position === 'end') {
                 $position = ($selections->countSelectedByCategory((int) $item['year'])[(int) $category['id']] ?? 0) + 1;
             }

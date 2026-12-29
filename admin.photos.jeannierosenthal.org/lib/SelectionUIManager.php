@@ -24,7 +24,11 @@ class SelectionUIManager
     {
         $selected = $this->selections->listSelectedMedia($year, (int) $category['id']);
         $candidates = $this->selections->listCandidateMedia($year, $category, $pool === self::POOL_ELIGIBLE);
-        $eligibleDescription = $category['person_id'] === null ? 'with all five of you' : 'with ' . $category['name'];
+        $eligibleDescription = match ($category['type']) {
+            'family' => 'with all five of you',
+            'tag' => 'that match the ' . $category['name'] . ' rule (' . self::describeTagRule($category) . ')',
+            default => 'with ' . $category['name'],
+        };
         $poolUrl = fn (string $p) => '/selections/index.php?' . http_build_query(['year' => $year, 'category' => $category['slug'], 'pool' => $p]);
 
         ob_start(); ?>
@@ -49,10 +53,12 @@ class SelectionUIManager
     <?php else: ?>
       All <?= $year ?> favorites: those <?= h($eligibleDescription) ?> first, then the rest, best first within each (Apple’s photo scores) · <a href="<?= h($poolUrl(self::POOL_ELIGIBLE)) ?>">show only those <?= h($eligibleDescription) ?></a>
     <?php endif; ?>
-    <?php if ($category['person_id'] !== null): ?>
+    <?php if ($category['type'] === 'person'): ?>
       <br>Items in the Family selection are not listed here: they are not repeated in a person’s section.
-    <?php else: ?>
+    <?php elseif ($category['type'] === 'family'): ?>
       <br>Adding an item to Family takes it out of each person’s section.
+    <?php else: ?>
+      <br>A tag can share items with Family and the people’s sections.
     <?php endif; ?>
   </p>
   <?php if (!$candidates): ?>
@@ -75,7 +81,7 @@ class SelectionUIManager
     private function describePositioning(array $media, array $category): array
     {
         $faces = FocalPoint::parseFacePositions($media['face_positions'] ?? null);
-        $personSlug = $category['person_id'] === null ? null : $category['slug'];
+        $personSlug = $category['type'] === 'person' ? $category['slug'] : null;
         $focus = FocalPoint::forCategory($faces, $personSlug);
         $keepBox = FocalPoint::keepBoxForCategory($faces, $personSlug);
         $positioning = ['width' => (int) $media['width'], 'height' => (int) $media['height'], 'isCustom' => false];
@@ -88,6 +94,25 @@ class SelectionUIManager
             $positioning['isCustom'] = $positioning['isCustom'] || $custom !== null;
         }
         return $positioning;
+    }
+
+    /** "Mar 20 – Apr 3, Mar 12 – 14; names containing cello" */
+    public static function describeTagRule(array $category): string
+    {
+        try {
+            $rule = TagRule::parse($category['rule_json'] ?? null);
+        } catch (InvalidArgumentException) {
+            return 'rule not readable';
+        }
+        $parts = array_map(function (array $range) {
+            [$from, $to] = array_map('strtotime', $range);
+            return $range[0] === $range[1] ? date('M j', $from)
+                : (date('M', $from) === date('M', $to) ? date('M j', $from) . '–' . date('j', $to) : date('M j', $from) . ' – ' . date('M j', $to));
+        }, $rule['dates']);
+        if ($rule['filenames']) {
+            $parts[] = 'file names containing ' . implode(', ', $rule['filenames']);
+        }
+        return $parts ? implode('; ', $parts) : 'no rule';
     }
 
     /** "Trim: whole video" or "Trim: 0:05 – 0:32". */

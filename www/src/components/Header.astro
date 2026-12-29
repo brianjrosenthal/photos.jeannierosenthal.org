@@ -5,7 +5,7 @@
  * current year. Everything is a plain link.
  */
 import { siteConfig } from '../data/siteConfig';
-import { menuYears, previousYears, categories, yearUrl, categoryUrl } from '../data/siteData';
+import { menuYears, previousYears, sectionsFor, yearUrl, categoryUrl } from '../data/siteData';
 
 interface Props {
   /** The year being shown (marks the menu entry and scopes the filter). */
@@ -36,9 +36,9 @@ const inPrevious = previous || (year !== undefined && previousYears.includes(yea
 </header>
 
 {year !== undefined && category !== undefined && (
-  <nav class="filter" aria-label={`Who is in the ${year} photos`}>
+  <nav class="filter" aria-label={`Sections of ${year}`}>
     <ul>
-      {categories.map((c) => (
+      {sectionsFor(year).map((c) => (
         <li><a href={categoryUrl(year, c.slug)} aria-current={c.slug === category ? 'page' : undefined}>{c.name}</a></li>
       ))}
     </ul>

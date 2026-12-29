@@ -10,7 +10,7 @@ if ($year < 1900) {
     exit(1);
 }
 $selections = AppServices::selectionManagement();
-foreach ($selections->listCategories() as $category) {
+foreach ($selections->listCategories($year) as $category) {
     $moved = $selections->putVideosBeforePhotos($year, (int) $category['id']);
     echo $category['slug'] . ': ' . ($moved ? 'videos moved ahead of the photos' : 'already in order') . "\n";
 }

@@ -18,7 +18,7 @@ class SelectionManagement
      */
     private const IN_FAMILY_SELECTION_SQL =
         'EXISTS (SELECT 1 FROM selections fs JOIN categories fc ON fc.id = fs.category_id
-                  WHERE fs.media_id = m.id AND fs.year = m.year AND fc.person_id IS NULL)';
+                  WHERE fs.media_id = m.id AND fs.year = m.year AND fc.type = \'family\')';
 
     private const MEDIA_COLUMNS_SQL =
         "m.id, m.photos_uuid, m.year, m.kind, m.taken_at, m.width, m.height, m.duration_seconds, m.place, m.original_key, m.site_title, m.play_start, m.play_end,
@@ -31,9 +31,18 @@ class SelectionManagement
     {
     }
 
-    public function listCategories(): array
+    /**
+     * The sections of a year, in menu order: Family, the people, then that year's tags.
+     * Without a year: Family and the people only.
+     */
+    public function listCategories(?int $year = null): array
     {
-        return $this->pdo->query('SELECT id, slug, name, person_id FROM categories ORDER BY sort_order')->fetchAll();
+        $statement = $this->pdo->prepare(
+            'SELECT id, slug, name, person_id, type, year, rule_json FROM categories
+             WHERE year IS NULL OR year = ? ORDER BY sort_order, id'
+        );
+        $statement->execute([$year ?? 0]);
+        return $statement->fetchAll();
     }
 
     public function listPeople(): array
@@ -41,10 +50,14 @@ class SelectionManagement
         return $this->pdo->query('SELECT id, slug, name FROM people ORDER BY sort_order')->fetchAll();
     }
 
-    public function getCategoryBySlug(string $slug): array
+    /** A section by its slug; tags are looked up within the given year. */
+    public function getCategoryBySlug(string $slug, ?int $year = null): array
     {
-        $statement = $this->pdo->prepare('SELECT id, slug, name, person_id FROM categories WHERE slug = ?');
-        $statement->execute([$slug]);
+        $statement = $this->pdo->prepare(
+            'SELECT id, slug, name, person_id, type, year, rule_json FROM categories
+             WHERE slug = ? AND (year IS NULL OR year = ?) ORDER BY year IS NULL LIMIT 1'
+        );
+        $statement->execute([$slug, $year ?? 0]);
         $category = $statement->fetch();
         if (!$category) {
             throw new InvalidArgumentException("Unknown category '$slug'");
@@ -92,7 +105,7 @@ class SelectionManagement
                 FROM media m
                 WHERE m.year = :year
                   AND NOT EXISTS (SELECT 1 FROM selections s WHERE s.media_id = m.id AND s.year = m.year AND s.category_id = :category_id)
-                  ' . ($category['person_id'] === null ? '' : 'AND NOT ' . self::IN_FAMILY_SELECTION_SQL) . '
+                  ' . ($category['type'] === 'person' ? 'AND NOT ' . self::IN_FAMILY_SELECTION_SQL : '') . '
              ) candidates
              WHERE is_eligible = 1 OR :eligible_only = 0
              ORDER BY is_eligible DESC, score DESC, taken_at'
@@ -275,7 +288,7 @@ class SelectionManagement
         $statement = $this->pdo->prepare(
             'SELECT m.id, m.kind, m.taken_at, ' . self::RANK_SCORE_SQL . ' AS score
              FROM media m WHERE m.year = :year AND ' . $this->eligibilitySql($category, $parameters)
-            . ($category['person_id'] === null ? '' : ' AND NOT ' . self::IN_FAMILY_SELECTION_SQL)
+            . ($category['type'] === 'person' ? ' AND NOT ' . self::IN_FAMILY_SELECTION_SQL : '')
         );
         $statement->execute($parameters);
         $candidates = SelectionPicker::giveVideosMedianPhotoScore($statement->fetchAll());
@@ -290,7 +303,7 @@ class SelectionManagement
             foreach ($chosenIds as $index => $mediaId) {
                 $insert->execute([$year, $category['id'], $mediaId, $index + 1]);
             }
-            $removedFromPeople = $category['person_id'] === null ? $this->removeFromPersonCategories($year, $chosenIds) : 0;
+            $removedFromPeople = $category['type'] === 'family' ? $this->removeFromPersonCategories($year, $chosenIds) : 0;
             $this->activityLog->record($ctx, 'selection.auto_pick', 'category', (int) $category['id'],
                 ['year' => $year, 'count' => count($chosenIds), 'removed_from_person_categories' => $removedFromPeople]);
             $this->pdo->commit();
@@ -306,19 +319,24 @@ class SelectionManagement
      */
     public function buildPublicSiteData(): array
     {
-        $categories = $this->listCategories();
         $years = array_map('intval', $this->pdo->query('SELECT DISTINCT year FROM selections ORDER BY year DESC')->fetchAll(PDO::FETCH_COLUMN));
         $yearEntries = [];
         foreach ($years as $year) {
             $byCategory = [];
-            foreach ($categories as $category) {
-                $personSlug = $category['person_id'] === null ? null : $category['slug'];
-                $byCategory[$category['slug']] = array_map(
+            $sections = [];
+            foreach ($this->listCategories($year) as $category) {
+                $personSlug = $category['type'] === 'person' ? $category['slug'] : null;
+                $items = array_map(
                     fn (array $media) => self::toPublicMediaItem($media, $personSlug),
                     $this->listSelectedMedia($year, (int) $category['id'])
                 );
+                $byCategory[$category['slug']] = $items;
+                // The menu lists only sections that have something in them (Family always).
+                if ($items || $category['type'] === 'family') {
+                    $sections[] = ['slug' => $category['slug'], 'name' => $category['name'], 'type' => $category['type']];
+                }
             }
-            $yearEntries[] = ['year' => $year, 'categories' => $byCategory];
+            $yearEntries[] = ['year' => $year, 'sections' => $sections, 'categories' => $byCategory];
         }
         return [
             'generatedAt' => gmdate('Y-m-d\TH:i:s\Z'),
@@ -327,7 +345,6 @@ class SelectionManagement
         ];
     }
 
-    /** $personSlug: the person whose category the item is shown in; null for Family. */
     private static function toPublicMediaItem(array $media, ?string $personSlug): array
     {
         $year = (int) $media['year'];
@@ -373,8 +390,11 @@ class SelectionManagement
     /** SQL condition (on alias m) for "this media belongs in this category"; adds its parameters. */
     private function eligibilitySql(array $category, array &$parameters): string
     {
-        if ($category['person_id'] === null) {
+        if ($category['type'] === 'family') {
             return '(SELECT COUNT(*) FROM media_people mp WHERE mp.media_id = m.id) = (SELECT COUNT(*) FROM people)';
+        }
+        if ($category['type'] === 'tag') {
+            return TagRule::toSql(TagRule::parse($category['rule_json'] ?? null), $parameters);
         }
         $parameters['person_id'] = (int) $category['person_id'];
         return 'EXISTS (SELECT 1 FROM media_people mp WHERE mp.media_id = m.id AND mp.person_id = :person_id)';
@@ -382,20 +402,20 @@ class SelectionManagement
 
     private function isFamilyCategory(int $categoryId): bool
     {
-        $statement = $this->pdo->prepare('SELECT person_id FROM categories WHERE id = ?');
+        $statement = $this->pdo->prepare('SELECT type FROM categories WHERE id = ?');
         $statement->execute([$categoryId]);
         $row = $statement->fetch();
         if (!$row) {
             throw new InvalidArgumentException("Unknown category $categoryId");
         }
-        return $row['person_id'] === null;
+        return $row['type'] === 'family';
     }
 
     private function isMediaInFamilySelection(int $year, int $mediaId): bool
     {
         $statement = $this->pdo->prepare(
             'SELECT 1 FROM selections s JOIN categories c ON c.id = s.category_id
-             WHERE s.year = ? AND s.media_id = ? AND c.person_id IS NULL'
+             WHERE s.year = ? AND s.media_id = ? AND c.type = \'family\''
         );
         $statement->execute([$year, $mediaId]);
         return (bool) $statement->fetchColumn();
@@ -415,7 +435,7 @@ class SelectionManagement
         $placeholders = implode(',', array_fill(0, count($mediaIds), '?'));
         $statement = $this->pdo->prepare(
             "DELETE s FROM selections s JOIN categories c ON c.id = s.category_id
-             WHERE s.year = ? AND c.person_id IS NOT NULL AND s.media_id IN ($placeholders)"
+             WHERE s.year = ? AND c.type = 'person' AND s.media_id IN ($placeholders)"
         );
         $statement->execute([$year, ...array_map('intval', $mediaIds)]);
         return $statement->rowCount();

@@ -66,8 +66,17 @@ export interface MediaItem {
   display?: { wide?: FitRule; narrow?: FitRule };
 }
 
+/** One entry of a year's menu: Family, a person or a tag (India, Cruise, ...). */
+export interface Section {
+  slug: string;
+  name: string;
+  type?: 'family' | 'person' | 'tag';
+}
+
 interface YearData {
   year: number;
+  /** The year's menu, in order; only sections with something in them. */
+  sections?: Section[];
   categories?: Record<string, MediaItem[] | undefined>;
 }
 
@@ -122,13 +131,21 @@ export const yearUrl = (year: number) => `/${year}/`;
 export const categoryUrl = (year: number, category: string) =>
   category === FAMILY ? yearUrl(year) : `/${year}/${category}/`;
 
-/** Filter entries: Family first, then each person. */
-export const categories: { slug: string; name: string }[] = [
+/** Filter entries when a year lists no sections of its own: Family first, then each person. */
+export const categories: Section[] = [
   { slug: FAMILY, name: siteConfig.familyLabel },
   ...people,
 ];
 
-export const categoryName = (slug: string) => categories.find((c) => c.slug === slug)?.name ?? slug;
+/** A year's menu: Family, then the people and tags that have something in them that year. */
+export function sectionsFor(year: number): Section[] {
+  const listed = yearData.find((y) => y.year === year)?.sections?.filter((s) => s?.slug && s?.name);
+  if (!listed?.length) return categories;
+  return listed.map((s) => (s.slug === FAMILY ? { ...s, name: siteConfig.familyLabel } : s));
+}
+
+export const categoryName = (slug: string, year?: number) =>
+  (year !== undefined ? sectionsFor(year) : categories).find((c) => c.slug === slug)?.name ?? slug;
 
 const mediaUrl = (path?: string) => (path ? `${siteConfig.mediaBase}/${path.replace(/^\/+/, '')}` : undefined);
 

@@ -16,7 +16,7 @@ interface Props {
 const { year, category = FAMILY, title } = Astro.props;
 const slides = slidesFor(year, category);
 const pageTitle = title
-  ?? [year, category === FAMILY ? undefined : categoryName(category), siteConfig.siteName].filter(Boolean).join(' · ');
+  ?? [year, category === FAMILY ? undefined : categoryName(category, year), siteConfig.siteName].filter(Boolean).join(' · ');
 ---
 
 <BaseLayout title={pageTitle}>

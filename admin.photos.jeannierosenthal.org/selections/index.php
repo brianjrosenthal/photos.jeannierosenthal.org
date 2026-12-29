@@ -5,7 +5,7 @@ $ctx = require_logged_in_admin();
 
 $selections = AppServices::selectionManagement();
 $years = AppServices::mediaManagement()->listYearsWithMedia();
-$categories = $selections->listCategories();
+$categories = null; // per year, below
 
 if (!$years) {
     echo PageLayout::renderHeader('Selections', $ctx);
@@ -25,6 +25,7 @@ try {
     redirect_to('/selections/index.php');
 }
 
+$categories = $selections->listCategories($request->year);
 $selectedCounts = $selections->countSelectedByCategory($request->year);
 $linkTo = fn (int $year, string $slug) => '/selections/index.php?' . http_build_query(['year' => $year, 'category' => $slug]);
 
@@ -33,7 +34,7 @@ echo PageLayout::renderHeader($request->category['name'] . ' ' . $request->year,
 <div class="selection-toolbar">
   <nav class="year-tabs" aria-label="Year">
     <?php foreach ($years as $year): ?>
-      <a href="<?= h($linkTo($year, $request->category['slug'])) ?>" class="<?= $year === $request->year ? 'current' : '' ?>"><?= $year ?></a>
+      <a href="<?= h($linkTo($year, $request->category['type'] === 'tag' ? 'family' : $request->category['slug'])) ?>" class="<?= $year === $request->year ? 'current' : '' ?>"><?= $year ?></a>
     <?php endforeach; ?>
   </nav>
   <nav class="category-tabs" aria-label="Category">
@@ -73,7 +74,7 @@ echo PageLayout::renderHeader($request->category['name'] . ' ' . $request->year,
     <fieldset>
       <legend>Who is in it?</legend>
       <?php foreach ($selections->listPeople() as $person):
-          $checked = $request->category['person_id'] === null || (int) $request->category['person_id'] === (int) $person['id']; ?>
+          $checked = $request->category['type'] === 'family' || (int) $request->category['person_id'] === (int) $person['id']; ?>
         <label><input type="checkbox" name="people[]" value="<?= h($person['slug']) ?>" <?= $checked ? 'checked' : '' ?>> <?= h($person['name']) ?></label>
       <?php endforeach; ?>
     </fieldset>
