@@ -6,6 +6,8 @@ class SelectionManagement
 {
     /** A candidate must be this far (in time) from every other auto-picked item. */
     public const AUTO_PICK_MINIMUM_GAP_SECONDS = 120;
+    /** Auto-pick ordering: items more than this far apart (or on different days) are different moments. */
+    public const AUTO_PICK_MOMENT_GAP_SECONDS = 5400;
     /** Most items a category can hold for one year (auto-pick and manual adds). */
     public const MAXIMUM_SELECTED_PER_CATEGORY = 100;
 
@@ -331,7 +333,8 @@ class SelectionManagement
             . ' AND NOT ' . self::HAS_NAMED_COPY_SQL
         );
         $statement->execute($parameters);
-        $chosenIds = SelectionPicker::pickVideosThenBestPhotos($statement->fetchAll(), $limit, self::AUTO_PICK_MINIMUM_GAP_SECONDS);
+        $chosenIds = SelectionPicker::pickVideosThenBestPhotosForVariety($statement->fetchAll(), $limit,
+            self::AUTO_PICK_MINIMUM_GAP_SECONDS, self::AUTO_PICK_MOMENT_GAP_SECONDS);
 
         $delete = $this->pdo->prepare('DELETE FROM selections WHERE year = ? AND category_id = ?');
         $insert = $this->pdo->prepare('INSERT INTO selections (year, category_id, media_id, position) VALUES (?, ?, ?, ?)');

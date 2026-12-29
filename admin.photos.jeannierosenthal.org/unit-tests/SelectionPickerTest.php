@@ -68,4 +68,29 @@ class SelectionPickerTest
         // Videos 3 and 2 by date (3 is only 30 s from photo 1, which no longer matters), then the best 2 photos.
         assert_same([3, 2, 1, 4], SelectionPicker::pickVideosThenBestPhotos($candidates, 4, 120));
     }
+
+    public function testOrderForVarietyLeadsWithTheBestOfEachMoment(): void
+    {
+        $ordered = SelectionPicker::orderForVariety([
+            $this->candidate(1, '2025-01-02 10:00:00', 0.9), // Disney morning
+            $this->candidate(2, '2025-01-02 10:20:00', 0.8), // same moment
+            $this->candidate(3, '2025-01-02 10:40:00', 0.7), // same moment
+            $this->candidate(4, '2025-07-11 15:00:00', 0.6), // Maine
+            $this->candidate(5, '2025-07-11 19:00:00', 0.5), // Maine, later: new moment
+            $this->candidate(6, '2025-07-12 09:00:00', 0.85), // next day: new moment
+        ], 5400);
+        assert_same([1, 6, 4, 5, 2, 3], $ordered);
+    }
+
+    public function testVarietyPickPutsVideosFirstAndScoresUnscoredAtTheMedian(): void
+    {
+        $picked = SelectionPicker::pickVideosThenBestPhotosForVariety([
+            $this->candidate(1, '2025-01-02 10:00:00', 0.9),
+            $this->candidate(2, '2025-03-01 10:00:00', 0.5),
+            $this->candidate(3, '2025-05-01 10:00:00', 0.1),
+            $this->candidate(4, '2025-12-06 12:00:00', 0.0, 'video'), // unscored: median 0.5
+            $this->candidate(5, '2025-08-01 12:00:00', 0.7, 'video'),
+        ], 4, 120, 5400);
+        assert_same([5, 4, 1, 2], $picked);
+    }
 }

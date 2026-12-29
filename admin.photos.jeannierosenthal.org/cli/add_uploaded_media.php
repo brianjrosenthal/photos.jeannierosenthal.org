@@ -35,6 +35,8 @@ try {
             'original_bytes' => (int) ($item['original_bytes'] ?? 0),
             'original_filename' => (string) ($item['original_filename'] ?? ''),
             'site_title' => (string) ($item['title'] ?? ''),
+            'aesthetic_score' => $item['aesthetic_score'] ?? 0,
+            'curation_score' => $item['curation_score'] ?? 0,
         ], (array) ($item['people'] ?? []));
         $sections = [];
         $placeIn = (array) ($item['place_in'] ?? array_fill_keys((array) ($item['put_first_in'] ?? []), 1));

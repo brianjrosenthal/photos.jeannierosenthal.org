@@ -154,8 +154,8 @@ class MediaManagement
         }
         $insert = $this->pdo->prepare(
             "INSERT INTO media (photos_uuid, year, kind, source, uploaded_by_user_id, taken_at, width, height, duration_seconds,
-                original_key, original_bytes, original_filename, site_title, face_count)
-             VALUES (?, ?, ?, 'upload', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+                original_key, original_bytes, original_filename, site_title, face_count, aesthetic_score, curation_score)
+             VALUES (?, ?, ?, 'upload', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
         );
         $insertPerson = $this->pdo->prepare('INSERT INTO media_people (media_id, person_id) VALUES (?, ?)');
         $this->pdo->beginTransaction();
@@ -163,6 +163,7 @@ class MediaManagement
             $insert->execute([
                 $photo['uuid'], $photo['year'], $photo['kind'], $ctx->userId, $photo['taken_at'], $photo['width'], $photo['height'],
                 $photo['duration_seconds'] ?? null, $photo['original_key'], $photo['original_bytes'], mb_substr($photo['original_filename'], 0, 255), $title, count($peopleSlugs),
+                (float) ($photo['aesthetic_score'] ?? 0), (float) ($photo['curation_score'] ?? 0),
             ]);
             $mediaId = (int) $this->pdo->lastInsertId();
             foreach ($peopleSlugs as $slug) {
