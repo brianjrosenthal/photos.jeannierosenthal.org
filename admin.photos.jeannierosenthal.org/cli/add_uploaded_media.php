@@ -3,7 +3,7 @@ declare(strict_types=1);
 // Usage: php cli/add_uploaded_media.php <added.json>
 // Records media that did not come from the Photos library (written by
 // tools/add_videos.py; the files must already be in the bucket), tags the
-// people, and puts each item first in the sections named in "put_first_in".
+// people, and puts each item in the sections named in "place_in" ({"lilly": 1} = first in Lilly).
 // Items already recorded are left as they are, so the file can be run again.
 require __DIR__ . '/../lib/bootstrap.php';
 
@@ -36,12 +36,13 @@ try {
             'site_title' => (string) ($item['title'] ?? ''),
         ], (array) ($item['people'] ?? []));
         $sections = [];
-        foreach ((array) ($item['put_first_in'] ?? []) as $slug) {
+        $placeIn = (array) ($item['place_in'] ?? array_fill_keys((array) ($item['put_first_in'] ?? []), 1));
+        foreach ($placeIn as $slug => $position) {
             $category = $selections->getCategoryBySlug((string) $slug);
-            $selections->addMediaToSelectionAt($ctx, (int) $item['year'], (int) $category['id'], $mediaId, 1);
-            $sections[] = $category['name'];
+            $selections->addMediaToSelectionAt($ctx, (int) $item['year'], (int) $category['id'], $mediaId, max(1, (int) $position));
+            $sections[] = "{$category['name']} #" . max(1, (int) $position);
         }
-        echo "{$item['original_filename']}: recorded as media $mediaId" . ($sections ? ', first in ' . implode(', ', $sections) : '') . "\n";
+        echo "{$item['original_filename']}: recorded as media $mediaId" . ($sections ? ', placed at ' . implode(', ', $sections) : '') . "\n";
     }
 } catch (Throwable $error) {
     fwrite(STDERR, 'failed: ' . $error->getMessage() . "\n");

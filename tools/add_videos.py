@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Add videos that are not in the Photos library (e.g. edited clips).
 
-Usage: tools/add_videos.py <year> <folder>
+Usage: tools/add_videos.py <year> <folder> [--date YYYY-MM-DD] [--position N]
+  --date      for files that carry no recording date
+  --position  where in the person's section to put them (default 1 = first)
 
 Each file in <folder> must start with a family member's name, e.g.
 "lilly_with_dolphins.mp4": that person is tagged, and the video is to be put
@@ -35,10 +37,20 @@ def creation_time(path: Path) -> str | None:
 
 
 def main() -> int:
-    if len(sys.argv) != 3 or not sys.argv[1].isdigit():
+    arguments, options = [], {}
+    argv = sys.argv[1:]
+    while argv:
+        word = argv.pop(0)
+        if word in ("--date", "--position") and argv:
+            options[word] = argv.pop(0)
+        else:
+            arguments.append(word)
+    if len(arguments) != 2 or not arguments[0].isdigit():
         print(__doc__)
         return 1
-    year, folder = int(sys.argv[1]), Path(sys.argv[2]).expanduser()
+    year, folder = int(arguments[0]), Path(arguments[1]).expanduser()
+    position = int(options.get("--position", 1))
+    fallback_date = options.get("--date")
     year_dir = ROOT / "export" / str(year)
     added_path = year_dir / "added.json"
     added = json.loads(added_path.read_text())["items"] if added_path.exists() else []
@@ -57,6 +69,8 @@ def main() -> int:
         # A clip trimmed later carries the day it was trimmed; use the earliest time in the folder for those.
         in_year = sorted(t for t in times.values() if t and t.startswith(str(year)))
         taken_at = times[source] if times[source] in in_year[:max(1, len(in_year) - 1)] or len(in_year) == 1 else (in_year[0] if in_year else None)
+        if taken_at is None and fallback_date:
+            taken_at = f"{fallback_date}T12:00:00"
         if taken_at is None:
             print(f"skipped {source.name}: no recording date in {year}")
             continue
@@ -66,7 +80,7 @@ def main() -> int:
         built = build_video(year_dir, original, uuid)
         added.append({"uuid": uuid, "year": year, "original": f"{year}/originals/{original.name}",
                       "original_bytes": original.stat().st_size, "original_filename": source.name,
-                      "taken_at": taken_at, "people": [person], "put_first_in": [person], "title": "", **built})
+                      "taken_at": taken_at, "people": [person], "place_in": {person: position}, "title": "", **built})
         added_path.write_text(json.dumps({"year": year, "items": added}, indent=1))
         print(f"added {source.name} -> {uuid} ({person}, {built['duration']}s, taken {taken_at})")
     return 0
