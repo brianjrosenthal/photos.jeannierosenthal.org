@@ -53,7 +53,15 @@ cd "$REPO/www"
 cp -f "$SECRETS/www.env" .env
 chmod 600 .env
 grep -Eq '^PUBLIC_MEDIA_BASE=https?://' .env || { echo "PUBLIC_MEDIA_BASE not set in $SECRETS/www.env"; exit 1; }
-npm ci --no-audit --no-fund --silent
+# Installing packages is most of a deploy's time, and they only change when
+# package-lock.json does: reinstall only then.
+LOCK_HASH="$(sha256sum package-lock.json | cut -d' ' -f1)"
+if [ ! -d node_modules ] || [ "$(cat node_modules/.installed-lock-hash 2>/dev/null)" != "$LOCK_HASH" ]; then
+  npm ci --no-audit --no-fund --silent
+  echo "$LOCK_HASH" > node_modules/.installed-lock-hash
+else
+  echo "packages unchanged, skipping install"
+fi
 npm run build
 [ -f dist/index.html ] || { echo "the build produced no dist/index.html"; exit 1; }
 

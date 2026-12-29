@@ -21,7 +21,7 @@ try {
         (string) Config::get('publish_log_file', '')
     );
     $publisher->startPublishing($ctx);
-    set_flash_message('notice', 'Publishing started. The site updates in a minute or two.');
+    set_flash_message('notice', 'Publishing started. The site updates in about 15 seconds; reload the public page to see it.');
 } catch (Throwable $error) {
     set_flash_message('error', 'Could not publish: ' . $error->getMessage());
 }
