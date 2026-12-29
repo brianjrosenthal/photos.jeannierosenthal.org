@@ -18,6 +18,12 @@ class MediaPaths
         return $kind === 'video' ? "$year/video/$uuid.mp4" : "$year/web/$uuid.jpg";
     }
 
+    /** The full-resolution file as it came in; $extension without the dot. */
+    public static function originalPath(int $year, string $uuid, string $extension): string
+    {
+        return "$year/originals/$uuid.$extension";
+    }
+
     public static function posterPath(int $year, string $uuid): string
     {
         return "$year/poster/$uuid.jpg";

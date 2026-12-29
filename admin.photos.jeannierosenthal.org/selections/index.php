@@ -60,6 +60,30 @@ echo PageLayout::renderHeader($request->category['name'] . ' ' . $request->year,
   </div>
 </div>
 
+<?php // Upload a picture that is not in the Photos favorites. Handled by /selections/upload_eval.php. ?>
+<details class="upload-panel">
+  <summary>Upload a picture</summary>
+  <form method="post" action="/selections/upload_eval.php" enctype="multipart/form-data" class="upload-form">
+    <?= Csrf::hiddenInput() ?>
+    <input type="hidden" name="year" value="<?= $request->year ?>">
+    <input type="hidden" name="category" value="<?= h($request->category['slug']) ?>">
+    <p class="hint">For a picture that is not among the <?= $request->year ?> favorites in Photos. It is added to the end of
+      <?= h($request->category['name']) ?> <?= $request->year ?>. JPEG, PNG or WebP, up to <?= (int) (PhotoUploadService::MAXIMUM_UPLOAD_BYTES / 1048576) ?> MB.</p>
+    <label>Picture <input type="file" name="photo" accept="image/jpeg,image/png,image/webp" required></label>
+    <fieldset>
+      <legend>Who is in it?</legend>
+      <?php foreach ($selections->listPeople() as $person):
+          $checked = $request->category['person_id'] === null || (int) $request->category['person_id'] === (int) $person['id']; ?>
+        <label><input type="checkbox" name="people[]" value="<?= h($person['slug']) ?>" <?= $checked ? 'checked' : '' ?>> <?= h($person['name']) ?></label>
+      <?php endforeach; ?>
+    </fieldset>
+    <label>Date taken <input type="date" name="date_taken" min="<?= $request->year ?>-01-01" max="<?= $request->year ?>-12-31">
+      <span class="hint">Only needed when the picture itself does not carry its date.</span></label>
+    <label>Title (optional) <input type="text" name="title" maxlength="<?= MediaManagement::MAXIMUM_SITE_TITLE_LENGTH ?>" autocomplete="off"></label>
+    <button type="submit">Upload</button>
+  </form>
+</details>
+
 <p class="flash flash-error" id="board-error" hidden></p>
 
 <div id="selection-board"

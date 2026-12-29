@@ -1,3 +1,3 @@
 # Apache: keep non-page files private. (nginx: add the equivalent "location" rules.)
 RedirectMatch 404 ^/(lib|cli|db_migrations|unit-tests)/
-RedirectMatch 404 ^/(config\.local\.php.*|schema\.sql)$
+RedirectMatch 404 ^/(config\.local\.php.*|schema\.sql|\.user\.ini)$

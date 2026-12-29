@@ -115,6 +115,52 @@ class MediaManagement
         $this->activityLog->record($ctx, 'media.set_site_title', 'media', $mediaId, ['title' => $title]);
     }
 
+    /**
+     * Records a picture uploaded in the admin (its files are already stored).
+     *
+     * @param array{uuid:string,year:int,taken_at:string,width:int,height:int,original_key:string,original_bytes:int,original_filename:string,site_title:string} $photo
+     * @param string[] $peopleSlugs the family members in the picture
+     * @return int the new media id
+     */
+    public function createUploadedPhoto(UserContext $ctx, array $photo, array $peopleSlugs): int
+    {
+        $title = trim(preg_replace('/\s+/u', ' ', $photo['site_title']) ?? '');
+        if (mb_strlen($title) > self::MAXIMUM_SITE_TITLE_LENGTH) {
+            throw new InvalidArgumentException('The title can be at most ' . self::MAXIMUM_SITE_TITLE_LENGTH . ' characters.');
+        }
+        $personIdBySlug = $this->getPersonIdsBySlug();
+        $peopleSlugs = array_values(array_unique($peopleSlugs));
+        foreach ($peopleSlugs as $slug) {
+            if (!isset($personIdBySlug[$slug])) {
+                throw new InvalidArgumentException("Unknown person '$slug'.");
+            }
+        }
+        $insert = $this->pdo->prepare(
+            "INSERT INTO media (photos_uuid, year, kind, source, uploaded_by_user_id, taken_at, width, height, original_key,
+                original_bytes, original_filename, site_title, face_count)
+             VALUES (?, ?, 'photo', 'upload', ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        );
+        $insertPerson = $this->pdo->prepare('INSERT INTO media_people (media_id, person_id) VALUES (?, ?)');
+        $this->pdo->beginTransaction();
+        try {
+            $insert->execute([
+                $photo['uuid'], $photo['year'], $ctx->userId, $photo['taken_at'], $photo['width'], $photo['height'],
+                $photo['original_key'], $photo['original_bytes'], mb_substr($photo['original_filename'], 0, 255), $title, count($peopleSlugs),
+            ]);
+            $mediaId = (int) $this->pdo->lastInsertId();
+            foreach ($peopleSlugs as $slug) {
+                $insertPerson->execute([$mediaId, $personIdBySlug[$slug]]);
+            }
+            $this->activityLog->record($ctx, 'media.upload', 'media', $mediaId,
+                ['year' => $photo['year'], 'filename' => $photo['original_filename'], 'people' => $peopleSlugs]);
+            $this->pdo->commit();
+        } catch (Throwable $error) {
+            $this->pdo->rollBack();
+            throw $error;
+        }
+        return $mediaId;
+    }
+
     /** @return int[] years that have media, newest first */
     public function listYearsWithMedia(): array
     {

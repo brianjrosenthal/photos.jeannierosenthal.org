@@ -13,6 +13,17 @@ return [
     // without a trailing slash. Local development: the export/ folder, e.g. '/media'.
     'media_base_url' => 'https://media.example.org',
 
+    // Where photos uploaded in the admin are stored. On the server: the R2 bucket
+    // (same keys as in .env on the Mac). Local development: leave 'r2' out and set
+    // 'media_local_dir' to the export/ folder instead.
+    'r2' => [
+        'endpoint' => 'https://ACCOUNT_ID.r2.cloudflarestorage.com',
+        'bucket' => 'familyphotos',
+        'access_key' => '',
+        'secret_key' => '',
+    ],
+    // 'media_local_dir' => '/path/to/photos.jeannierosenthal.org/export',
+
     // Lets you log in as any user. Leave '' to disable.
     'super_password' => '',
 

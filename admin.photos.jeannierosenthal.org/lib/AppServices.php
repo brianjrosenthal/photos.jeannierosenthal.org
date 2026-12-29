@@ -24,6 +24,25 @@ class AppServices
         return new UserManagement(Database::getConnection(), self::activityLog());
     }
 
+    /** The R2 bucket when it is configured, otherwise the local media folder (development). */
+    public static function mediaStorage(): MediaStorage
+    {
+        $r2 = Config::get('r2', null);
+        if (is_array($r2) && ($r2['access_key'] ?? '') !== '') {
+            return new R2MediaStorage((string) ($r2['endpoint'] ?? ''), (string) ($r2['bucket'] ?? ''), (string) $r2['access_key'], (string) ($r2['secret_key'] ?? ''));
+        }
+        $directory = (string) Config::get('media_local_dir', '');
+        if ($directory === '') {
+            throw new RuntimeException("Uploads need 'r2' or 'media_local_dir' in config.local.php.");
+        }
+        return new LocalMediaStorage($directory);
+    }
+
+    public static function photoUploadService(): PhotoUploadService
+    {
+        return new PhotoUploadService(new PhotoUploadProcessor(), self::mediaStorage(), self::mediaManagement(), self::selectionManagement());
+    }
+
     public static function selectionUIManager(): SelectionUIManager
     {
         return new SelectionUIManager(self::selectionManagement(), rtrim((string) Config::get('media_base_url', ''), '/'));

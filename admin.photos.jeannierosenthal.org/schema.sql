@@ -41,6 +41,8 @@ CREATE TABLE media (
   photos_uuid VARCHAR(64) NOT NULL,
   year SMALLINT UNSIGNED NOT NULL,
   kind ENUM('photo','video') NOT NULL,
+  source ENUM('photos','upload') NOT NULL DEFAULT 'photos',  -- 'upload': added by hand in the admin
+  uploaded_by_user_id INT UNSIGNED NULL,
   taken_at DATETIME NOT NULL,
   width INT UNSIGNED NOT NULL,
   height INT UNSIGNED NOT NULL,
