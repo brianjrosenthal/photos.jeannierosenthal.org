@@ -6,8 +6,6 @@ class SelectionManagement
 {
     /** A candidate must be this far (in time) from every other auto-picked item. */
     public const AUTO_PICK_MINIMUM_GAP_SECONDS = 120;
-    /** Auto-pick ordering: items more than this far apart (or on different days) are different moments. */
-    public const AUTO_PICK_MOMENT_GAP_SECONDS = 5400;
     /** Most items a category can hold for one year (auto-pick and manual adds). */
     public const MAXIMUM_SELECTED_PER_CATEGORY = 100;
 
@@ -30,6 +28,9 @@ class SelectionManagement
         "(m.kind = 'video' AND m.source = 'photos' AND EXISTS (SELECT 1 FROM media d
             WHERE d.source = 'upload' AND d.kind = 'video' AND d.year = m.year AND d.taken_at = m.taken_at
               AND ABS(COALESCE(d.duration_seconds, 0) - COALESCE(m.duration_seconds, 0)) < 1))";
+
+    /** SQL (on alias m): 1 when every family member is tagged. Family items with everyone go first. */
+    private const HAS_EVERYONE_SQL = '((SELECT COUNT(*) FROM media_people mp WHERE mp.media_id = m.id) = (SELECT COUNT(*) FROM people))';
 
     private const MEDIA_COLUMNS_SQL =
         "m.id, m.photos_uuid, m.year, m.kind, m.taken_at, m.width, m.height, m.duration_seconds, m.place, m.original_key, m.site_title, m.play_start, m.play_end,
@@ -113,14 +114,14 @@ class SelectionManagement
         $eligibility = $this->eligibilitySql($category, $parameters);
         $statement = $this->pdo->prepare(
             'SELECT * FROM (
-                SELECT ' . self::MEDIA_COLUMNS_SQL . ', ' . self::RANK_SCORE_SQL . ' AS score, (' . $eligibility . ') AS is_eligible
+                SELECT ' . self::MEDIA_COLUMNS_SQL . ', ' . self::RANK_SCORE_SQL . ' AS score, (' . $eligibility . ') AS is_eligible, ' . self::HAS_EVERYONE_SQL . ' AS has_everyone
                 FROM media m
                 WHERE m.year = :year AND NOT ' . self::HAS_NAMED_COPY_SQL . ($videosOnly ? " AND m.kind = 'video'" : '') . '
                   AND NOT EXISTS (SELECT 1 FROM selections s WHERE s.media_id = m.id AND s.year = m.year AND s.category_id = :category_id)
                   ' . ($category['type'] === 'person' ? 'AND NOT ' . self::IN_FAMILY_SELECTION_SQL : '') . '
              ) candidates
              WHERE is_eligible = 1 OR :eligible_only = 0
-             ORDER BY is_eligible DESC, score DESC, taken_at'
+             ORDER BY is_eligible DESC, has_everyone DESC, score DESC, taken_at'
         );
         $statement->execute($parameters);
         return $statement->fetchAll();
@@ -328,14 +329,14 @@ class SelectionManagement
     {
         $parameters = ['year' => $year];
         $statement = $this->pdo->prepare(
-            'SELECT m.id, m.kind, m.taken_at, ' . self::RANK_SCORE_SQL . ' AS score
+            'SELECT m.id, m.kind, m.taken_at, m.place, m.source, m.original_filename, ' . self::RANK_SCORE_SQL . ' AS score, '
+            . ($category['type'] === 'family' ? self::HAS_EVERYONE_SQL : '0') . ' AS tier
              FROM media m WHERE m.year = :year AND ' . $this->eligibilitySql($category, $parameters)
             . ($category['type'] === 'person' ? ' AND NOT ' . self::IN_FAMILY_SELECTION_SQL : '')
             . ' AND NOT ' . self::HAS_NAMED_COPY_SQL
         );
         $statement->execute($parameters);
-        $chosenIds = SelectionPicker::pickVideosThenBestPhotosForVariety($statement->fetchAll(), $limit,
-            self::AUTO_PICK_MINIMUM_GAP_SECONDS, self::AUTO_PICK_MOMENT_GAP_SECONDS);
+        $chosenIds = SelectionPicker::pickVideosThenBestPhotosForVariety($statement->fetchAll(), $limit, self::AUTO_PICK_MINIMUM_GAP_SECONDS);
 
         $delete = $this->pdo->prepare('DELETE FROM selections WHERE year = ? AND category_id = ?');
         $insert = $this->pdo->prepare('INSERT INTO selections (year, category_id, media_id, position) VALUES (?, ?, ?, ?)');
@@ -433,7 +434,7 @@ class SelectionManagement
     private function eligibilitySql(array $category, array &$parameters): string
     {
         if ($category['type'] === 'family') {
-            return '(SELECT COUNT(*) FROM media_people mp WHERE mp.media_id = m.id) = (SELECT COUNT(*) FROM people)';
+            return '(SELECT COUNT(*) FROM media_people mp WHERE mp.media_id = m.id) >= 2';
         }
         if ($category['type'] === 'tag') {
             return TagRule::toSql(TagRule::parse($category['rule_json'] ?? null), $parameters);

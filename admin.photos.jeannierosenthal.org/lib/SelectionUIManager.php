@@ -9,7 +9,7 @@ class SelectionUIManager
 {
     public const POOL_ELIGIBLE = 'eligible';
     public const POOL_ALL = 'all';
-    /** Every video of the year, whoever is in it (e.g. to add a video without all five to Family). */
+    /** Every video of the year, whoever is in it (e.g. to add a video with only one of you to Family). */
     public const POOL_VIDEOS = 'videos';
 
     public function __construct(private SelectionManagement $selections, private string $mediaBaseUrl)
@@ -27,7 +27,7 @@ class SelectionUIManager
         $selected = $this->selections->listSelectedMedia($year, (int) $category['id']);
         $candidates = $this->selections->listCandidateMedia($year, $category, $pool === self::POOL_ELIGIBLE, $pool === self::POOL_VIDEOS);
         $eligibleDescription = match ($category['type']) {
-            'family' => 'with all five of you',
+            'family' => 'with at least two of you (all five first)',
             'tag' => 'that match the ' . $category['name'] . ' rule (' . self::describeTagRule($category) . ')',
             default => 'with ' . $category['name'],
         };

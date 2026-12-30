@@ -18,7 +18,7 @@ try {
     $family = $selections->getCategoryBySlug('family');
     $pdo = Database::getConnection();
     $statement = $pdo->prepare(
-        "SELECT m.id, m.kind, m.taken_at, (m.aesthetic_score + 0.5 * m.curation_score) AS score
+        "SELECT m.id, m.kind, m.taken_at, m.place, (m.aesthetic_score + 0.5 * m.curation_score) AS score
          FROM media m
          WHERE m.year = ? AND m.kind = 'photo'
            AND (SELECT COUNT(*) FROM media_people mp WHERE mp.media_id = m.id) >= 2
@@ -28,7 +28,7 @@ try {
     $candidates = SelectionPicker::giveUnscoredTheMedianScore($statement->fetchAll());
     $chosen = array_flip(SelectionPicker::pickBestSpreadOverTime($candidates, $count, SelectionManagement::AUTO_PICK_MINIMUM_GAP_SECONDS));
     $chosenRows = array_values(array_filter($candidates, fn (array $c) => isset($chosen[(int) $c['id']])));
-    $ordered = SelectionPicker::orderForVariety($chosenRows, SelectionManagement::AUTO_PICK_MOMENT_GAP_SECONDS);
+    $ordered = SelectionPicker::orderForVariety($chosenRows);
     $ctx = UserContext::forCommandLine();
     foreach ($ordered as $mediaId) {
         $position = ($selections->countSelectedByCategory($year)[(int) $family['id']] ?? 0) + 1;

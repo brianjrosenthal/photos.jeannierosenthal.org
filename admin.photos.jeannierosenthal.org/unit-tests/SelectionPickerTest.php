@@ -69,17 +69,39 @@ class SelectionPickerTest
         assert_same([3, 2, 1, 4], SelectionPicker::pickVideosThenBestPhotos($candidates, 4, 120));
     }
 
-    public function testOrderForVarietyLeadsWithTheBestOfEachMoment(): void
+    private function placed(int $id, string $takenAt, float $score, string $place, int $tier = 0): array
     {
+        return ['id' => $id, 'taken_at' => $takenAt, 'score' => $score, 'kind' => 'photo', 'place' => $place, 'tier' => $tier];
+    }
+
+    public function testOrderForVarietyDealsOneItemPerEventFirst(): void
+    {
+        $home = 'Scarsdale, New York, United States';
         $ordered = SelectionPicker::orderForVariety([
-            $this->candidate(1, '2025-01-02 10:00:00', 0.9), // Disney morning
-            $this->candidate(2, '2025-01-02 10:20:00', 0.8), // same moment
-            $this->candidate(3, '2025-01-02 10:40:00', 0.7), // same moment
-            $this->candidate(4, '2025-07-11 15:00:00', 0.6), // Maine
-            $this->candidate(5, '2025-07-11 19:00:00', 0.5), // Maine, later: new moment
-            $this->candidate(6, '2025-07-12 09:00:00', 0.85), // next day: new moment
-        ], 5400);
-        assert_same([1, 6, 4, 5, 2, 3], $ordered);
+            $this->placed(1, '2024-03-08 19:00:00', 0.9, $home),
+            $this->placed(2, '2024-03-08 21:00:00', 0.8, $home),          // same day: same event
+            $this->placed(3, '2024-06-23 10:00:00', 0.85, 'London, England, United Kingdom'),
+            $this->placed(4, '2024-06-24 10:00:00', 0.7, 'London, England, United Kingdom'), // same trip
+            $this->placed(5, '2024-10-01 10:00:00', 0.6, $home),
+            $this->placed(6, '2024-10-02 10:00:00', 0.5, $home),          // next day at home: new event
+            $this->placed(7, '2024-11-01 10:00:00', 0.4, $home),
+        ]);
+        assert_same([1, 3, 5, 6, 7, 2, 4], $ordered);
+    }
+
+    public function testHigherTierComesFirst(): void
+    {
+        $home = 'Scarsdale, New York, United States';
+        $ordered = SelectionPicker::orderForVariety([
+            $this->placed(1, '2024-01-01 10:00:00', 0.9, $home, 0),
+            $this->placed(2, '2024-02-01 10:00:00', 0.3, $home, 1),
+        ]);
+        assert_same([2, 1], $ordered);
+        $picked = SelectionPicker::pickBestSpreadOverTime([
+            $this->placed(1, '2024-01-01 10:00:00', 0.9, $home, 0),
+            $this->placed(2, '2024-02-01 10:00:00', 0.3, $home, 1),
+        ], 1, 120);
+        assert_same([2], $picked);
     }
 
     public function testVarietyPickPutsVideosFirstAndScoresUnscoredAtTheMedian(): void
@@ -92,7 +114,21 @@ class SelectionPickerTest
             $this->candidate(5, '2025-08-01 12:00:00', 0.7, 'video'),
             $this->candidate(6, '2025-09-01 12:00:00', 0.3, 'video'),
             $this->candidate(7, '2025-10-01 12:00:00', 0.2, 'video'),
-        ], 6, 120, 5400);
+        ], 6, 120);
         assert_same([5, 6, 4, 7, 1, 2], $picked);
+    }
+
+    public function testNamedClipsOfTheSameShowOnTwoDaysAreOneEvent(): void
+    {
+        $clip = fn (int $id, string $at, float $score, string $name) => ['id' => $id, 'taken_at' => $at, 'score' => $score, 'kind' => 'video', 'source' => 'upload', 'original_filename' => $name];
+        $ordered = SelectionPicker::orderForVariety([
+            $clip(1, '2024-03-07 17:18:40', 0.9, 'lilly_snoopy_red_baron.mp4'),
+            $clip(2, '2024-03-08 19:07:03', 0.8, 'lilly_snoopy_good_man_charlie_brown.mp4'),
+            $clip(3, '2024-05-01 12:00:00', 0.5, 'lilly_flip.mov'),
+        ]);
+        assert_same([1, 3, 2], $ordered);
+        assert_same('vahafta', SelectionPicker::topicOf('charlie_vahafta_2.mov'));
+        assert_same('flip', SelectionPicker::topicOf('family_flip_into_leaf_pile.mp4'));
+        assert_same(null, SelectionPicker::topicOf('IMG_1234.HEIC'));
     }
 }
