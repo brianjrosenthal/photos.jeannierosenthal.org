@@ -120,6 +120,9 @@ class SelectionUIManager
         if ($rule['filenames']) {
             $parts[] = 'file names containing ' . implode(', ', $rule['filenames']);
         }
+        if ($rule['places']) {
+            $parts[] = 'taken at ' . implode(', ', $rule['places']);
+        }
         return $parts ? implode('; ', $parts) : 'no rule';
     }
 

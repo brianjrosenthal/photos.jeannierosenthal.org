@@ -41,4 +41,14 @@ class TagRuleTest
         assert_throws(InvalidArgumentException::class, fn () => TagRule::parse('{"dates": [["March", "April"]]}'));
         assert_throws(InvalidArgumentException::class, fn () => TagRule::parse('not json'));
     }
+
+    public function testPlacesMatchPartOfThePlaceName(): void
+    {
+        $rule = TagRule::parse('{"places": ["Highland Park, Illinois"]}');
+        assert_same(true, TagRule::matches($rule, '2024-08-20 10:00:00', 'IMG_1.HEIC', 'Ravinia, Highland Park, Illinois, United States'));
+        assert_same(false, TagRule::matches($rule, '2024-08-20 10:00:00', 'IMG_1.HEIC', 'Scarsdale, New York, United States'));
+        $parameters = [];
+        assert_same(true, str_contains(TagRule::toSql($rule, $parameters), 'm.place'));
+        assert_same('%highland park, illinois%', $parameters['tag_place_0']);
+    }
 }

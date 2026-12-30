@@ -171,6 +171,9 @@ def main() -> int:
     # Files added by hand (tools/add_videos.py) are not in the Photos library; they have their own list.
     added_path = year_dir / "added.json"
     added = {item["uuid"] for item in json.loads(added_path.read_text())["items"]} if added_path.exists() else set()
+    # Photos fetched only for a tag (e.g. every photo of a trip, not just favorites): export/<year>/tag_only.json
+    tag_only_path = year_dir / "tag_only.json"
+    tag_only = set(json.loads(tag_only_path.read_text())) if tag_only_path.exists() else set()
     originals = sorted(p for p in (year_dir / "originals").iterdir() if not p.name.startswith(".") and p.stem not in added)
     if not originals:
         print(f"no originals in {year_dir / 'originals'}")
@@ -195,6 +198,8 @@ def main() -> int:
             continue
         item = {"uuid": uuid, "year": year, "original": f"{year}/originals/{original.name}",
                 "original_bytes": original.stat().st_size, **built, **photos_metadata(photo)}
+        if uuid in tag_only:
+            item["tag_only"] = True
         items.append(item)
         if index % 25 == 0:
             print(f"  {index} / {len(originals)}")

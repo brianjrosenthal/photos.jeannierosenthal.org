@@ -5,14 +5,15 @@ declare(strict_types=1);
  * Which media a tag (a per-year theme such as "India") picks up automatically.
  * Stored as JSON on the category:
  *   {"dates": [["2026-03-20", "2026-04-03"], ...],   taken on any of these days (inclusive, local time)
- *    "filenames": ["cello", ...]}                    or the original file name contains one of these words
+ *    "filenames": ["cello", ...],                    or the original file name contains one of these words
+ *    "places": ["Brant Lake", ...]}                  or the place name contains one of these
  * An item matches when it meets any one condition. Anything can still be added
  * or removed by hand in the admin.
  */
 class TagRule
 {
     /**
-     * @return array{dates: array<array{0:string,1:string}>, filenames: string[]}
+     * @return array{dates: array<array{0:string,1:string}>, filenames: string[], places: string[]}
      * @throws InvalidArgumentException
      */
     public static function parse(?string $json): array
@@ -29,7 +30,8 @@ class TagRule
             $dates[] = [$range[0], $range[1]];
         }
         $filenames = array_values(array_filter(array_map(fn ($w) => strtolower(trim((string) $w)), (array) ($rule['filenames'] ?? []))));
-        return ['dates' => $dates, 'filenames' => $filenames];
+        $places = array_values(array_filter(array_map(fn ($w) => strtolower(trim((string) $w)), (array) ($rule['places'] ?? []))));
+        return ['dates' => $dates, 'filenames' => $filenames, 'places' => $places];
     }
 
     /**
@@ -48,12 +50,21 @@ class TagRule
             $parameters["{$prefix}_name_$index"] = '%' . addcslashes($word, '%_\\') . '%';
             $conditions[] = "LOWER(m.original_filename) LIKE :{$prefix}_name_$index";
         }
+        foreach ($rule['places'] ?? [] as $index => $place) {
+            $parameters["{$prefix}_place_$index"] = '%' . addcslashes($place, '%_\\') . '%';
+            $conditions[] = "LOWER(COALESCE(m.place, '')) LIKE :{$prefix}_place_$index";
+        }
         return $conditions ? '(' . implode(' OR ', $conditions) . ')' : '0 = 1';
     }
 
     /** Whether one item matches (same logic as toSql, for tests and tools). */
-    public static function matches(array $rule, string $takenAt, string $originalFilename): bool
+    public static function matches(array $rule, string $takenAt, string $originalFilename, string $place = ''): bool
     {
+        foreach ($rule['places'] ?? [] as $word) {
+            if (str_contains(strtolower($place), $word)) {
+                return true;
+            }
+        }
         $day = substr($takenAt, 0, 10);
         foreach ($rule['dates'] as [$from, $to]) {
             if ($day >= $from && $day <= $to) {

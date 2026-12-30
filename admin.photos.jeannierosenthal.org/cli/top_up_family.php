@@ -20,7 +20,7 @@ try {
     $statement = $pdo->prepare(
         "SELECT m.id, m.kind, m.taken_at, m.place, (m.aesthetic_score + 0.5 * m.curation_score) AS score
          FROM media m
-         WHERE m.year = ? AND m.kind = 'photo'
+         WHERE m.year = ? AND m.kind = 'photo' AND m.tag_only = 0
            AND (SELECT COUNT(*) FROM media_people mp WHERE mp.media_id = m.id) >= 2
            AND NOT EXISTS (SELECT 1 FROM selections s WHERE s.media_id = m.id AND s.year = m.year AND s.category_id = ?)"
     );

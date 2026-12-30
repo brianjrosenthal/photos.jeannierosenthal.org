@@ -116,7 +116,8 @@ class SelectionManagement
             'SELECT * FROM (
                 SELECT ' . self::MEDIA_COLUMNS_SQL . ', ' . self::RANK_SCORE_SQL . ' AS score, (' . $eligibility . ') AS is_eligible, ' . self::HAS_EVERYONE_SQL . ' AS has_everyone
                 FROM media m
-                WHERE m.year = :year AND NOT ' . self::HAS_NAMED_COPY_SQL . ($videosOnly ? " AND m.kind = 'video'" : '') . '
+                WHERE m.year = :year AND NOT ' . self::HAS_NAMED_COPY_SQL . ($videosOnly ? " AND m.kind = 'video'" : '')
+                  . ($category['type'] !== 'tag' ? ' AND m.tag_only = 0' : '') . '
                   AND NOT EXISTS (SELECT 1 FROM selections s WHERE s.media_id = m.id AND s.year = m.year AND s.category_id = :category_id)
                   ' . ($category['type'] === 'person' ? 'AND NOT ' . self::IN_FAMILY_SELECTION_SQL : '') . '
              ) candidates
@@ -433,14 +434,15 @@ class SelectionManagement
     /** SQL condition (on alias m) for "this media belongs in this category"; adds its parameters. */
     private function eligibilitySql(array $category, array &$parameters): string
     {
+        // Tag-only media (e.g. every photo of a trip, not just favorites) belong to tags alone.
         if ($category['type'] === 'family') {
-            return '(SELECT COUNT(*) FROM media_people mp WHERE mp.media_id = m.id) >= 2';
+            return '(m.tag_only = 0 AND (SELECT COUNT(*) FROM media_people mp WHERE mp.media_id = m.id) >= 2)';
         }
         if ($category['type'] === 'tag') {
             return TagRule::toSql(TagRule::parse($category['rule_json'] ?? null), $parameters);
         }
         $parameters['person_id'] = (int) $category['person_id'];
-        return 'EXISTS (SELECT 1 FROM media_people mp WHERE mp.media_id = m.id AND mp.person_id = :person_id)';
+        return '(m.tag_only = 0 AND EXISTS (SELECT 1 FROM media_people mp WHERE mp.media_id = m.id AND mp.person_id = :person_id))';
     }
 
     private function isFamilyCategory(int $categoryId): bool
