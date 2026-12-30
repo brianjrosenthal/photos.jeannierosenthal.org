@@ -16,6 +16,17 @@ The short version:
 8. Hand over for curation in the admin. From here on, never re-pick.
 9. Clean up.
 
+**2023 and earlier: stills first.** Do those years without videos, so the user doesn't
+have to export, join and name clips first:
+
+- **Skip step 3** (videos), the named-video folder, and video-based tag words.
+- **Steps 2 and 4–9** stay the same. Base tag rules on dates and places only.
+- **Videos later:** when the user has a named folder ready, run step 3 with
+  `--position none`, upload, and run `add_uploaded_media.php`. The clips appear in the admin as
+  candidates (the "videos" view lists them) without moving anything the user has arranged.
+  Videos-first ordering then applies to whatever the user adds. Never re-pick a section to fit
+  them in.
+
 Paths below are relative to the project folder `~/vibe_coding/photos.jeannierosenthal.org`
 unless they start with `~`. `<year>` is the year being done.
 
