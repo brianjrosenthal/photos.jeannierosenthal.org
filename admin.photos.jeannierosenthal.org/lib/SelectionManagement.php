@@ -106,7 +106,8 @@ class SelectionManagement
      * $eligibleOnly drops the "everything else" group. For a person's category,
      * items in the Family selection are left out.
      */
-    public function listCandidateMedia(int $year, array $category, bool $eligibleOnly): array
+    /** Candidates for a category: eligible ones first; $videosOnly lists every video of the year, eligible or not. */
+    public function listCandidateMedia(int $year, array $category, bool $eligibleOnly, bool $videosOnly = false): array
     {
         $parameters = ['year' => $year, 'category_id' => $category['id'], 'eligible_only' => $eligibleOnly ? 1 : 0];
         $eligibility = $this->eligibilitySql($category, $parameters);
@@ -114,7 +115,7 @@ class SelectionManagement
             'SELECT * FROM (
                 SELECT ' . self::MEDIA_COLUMNS_SQL . ', ' . self::RANK_SCORE_SQL . ' AS score, (' . $eligibility . ') AS is_eligible
                 FROM media m
-                WHERE m.year = :year AND NOT ' . self::HAS_NAMED_COPY_SQL . '
+                WHERE m.year = :year AND NOT ' . self::HAS_NAMED_COPY_SQL . ($videosOnly ? " AND m.kind = 'video'" : '') . '
                   AND NOT EXISTS (SELECT 1 FROM selections s WHERE s.media_id = m.id AND s.year = m.year AND s.category_id = :category_id)
                   ' . ($category['type'] === 'person' ? 'AND NOT ' . self::IN_FAMILY_SELECTION_SQL : '') . '
              ) candidates

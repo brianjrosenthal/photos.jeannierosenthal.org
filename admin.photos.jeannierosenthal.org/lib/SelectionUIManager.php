@@ -9,6 +9,8 @@ class SelectionUIManager
 {
     public const POOL_ELIGIBLE = 'eligible';
     public const POOL_ALL = 'all';
+    /** Every video of the year, whoever is in it (e.g. to add a video without all five to Family). */
+    public const POOL_VIDEOS = 'videos';
 
     public function __construct(private SelectionManagement $selections, private string $mediaBaseUrl)
     {
@@ -17,13 +19,13 @@ class SelectionUIManager
     public static function normalizePool(?string $pool): string
     {
         // Candidates are those showing the category's people, unless all favorites are asked for.
-        return $pool === self::POOL_ALL ? self::POOL_ALL : self::POOL_ELIGIBLE;
+        return in_array($pool, [self::POOL_ALL, self::POOL_VIDEOS], true) ? $pool : self::POOL_ELIGIBLE;
     }
 
     public function renderBoard(int $year, array $category, string $pool): string
     {
         $selected = $this->selections->listSelectedMedia($year, (int) $category['id']);
-        $candidates = $this->selections->listCandidateMedia($year, $category, $pool === self::POOL_ELIGIBLE);
+        $candidates = $this->selections->listCandidateMedia($year, $category, $pool === self::POOL_ELIGIBLE, $pool === self::POOL_VIDEOS);
         $eligibleDescription = match ($category['type']) {
             'family' => 'with all five of you',
             'tag' => 'that match the ' . $category['name'] . ' rule (' . self::describeTagRule($category) . ')',
@@ -50,8 +52,14 @@ class SelectionUIManager
   <p class="hint">
     <?php if ($pool === self::POOL_ELIGIBLE): ?>
       Only favorites <?= h($eligibleDescription) ?>, best first (Apple’s photo scores). Missing one that Photos did not recognize? <a href="<?= h($poolUrl(self::POOL_ALL)) ?>">Show all <?= $year ?> favorites</a>
+      · <a href="<?= h($poolUrl(self::POOL_VIDEOS)) ?>">show all <?= $year ?> videos</a>
+    <?php elseif ($pool === self::POOL_VIDEOS): ?>
+      All <?= $year ?> videos, whoever is in them: those <?= h($eligibleDescription) ?> first, then the rest, best first within each
+      · <a href="<?= h($poolUrl(self::POOL_ELIGIBLE)) ?>">show only favorites <?= h($eligibleDescription) ?></a>
+      · <a href="<?= h($poolUrl(self::POOL_ALL)) ?>">show all <?= $year ?> favorites</a>
     <?php else: ?>
       All <?= $year ?> favorites: those <?= h($eligibleDescription) ?> first, then the rest, best first within each (Apple’s photo scores) · <a href="<?= h($poolUrl(self::POOL_ELIGIBLE)) ?>">show only those <?= h($eligibleDescription) ?></a>
+      · <a href="<?= h($poolUrl(self::POOL_VIDEOS)) ?>">show only videos</a>
     <?php endif; ?>
     <?php if ($category['type'] === 'person'): ?>
       <br>Items in the Family selection are not listed here: they are not repeated in a person’s section.
