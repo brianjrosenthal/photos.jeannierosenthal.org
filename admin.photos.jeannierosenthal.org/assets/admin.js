@@ -283,7 +283,7 @@
       stage: pane.querySelector('.position-stage'),
       image: pane.querySelector('img'),
       radios: pane.querySelectorAll('input[type=radio]'),
-      zoom: pane.querySelector('input[type=range]'),
+      zoom: pane.querySelector('.position-zoom input'),
       zoomOutput: pane.querySelector('.position-zoom output'),
       crop: pane.querySelector('.position-crop input'),
       cropLabel: pane.querySelector('.position-crop'),
