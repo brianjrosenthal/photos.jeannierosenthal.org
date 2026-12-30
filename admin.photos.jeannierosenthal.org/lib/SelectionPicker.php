@@ -224,14 +224,20 @@ class SelectionPicker
 
         // A trip: days away from home with at most TRIP_GAP_DAYS days between them and no day
         // at home in between, wherever they are (a cruise from Mexico to Costa Rica is one trip).
-        // Days with no place (e.g. phone videos) are their own events and do not break a trip.
+        // A day with no place at all joins a trip still under way (photos on a trip without a
+        // location); otherwise it is its own event. It never breaks a trip.
         $events = [];
         $tripEvent = null;
         $lastAwayDay = null;
         foreach ($byDay as $day => $dayItems) {
             $region = $regionOfDay[$day];
+            $withinTrip = $tripEvent !== null && (strtotime($day) - strtotime($lastAwayDay)) <= (self::TRIP_GAP_DAYS + 1) * 86400 + 3600;
             if ($region === null) {
-                $events[] = $dayItems;
+                if ($withinTrip) {
+                    $events[$tripEvent] = array_merge($events[$tripEvent], $dayItems);
+                } else {
+                    $events[] = $dayItems;
+                }
                 continue;
             }
             if (in_array($region, self::HOME_REGIONS, true)) {
@@ -239,7 +245,7 @@ class SelectionPicker
                 $tripEvent = $lastAwayDay = null;
                 continue;
             }
-            if ($tripEvent !== null && (strtotime($day) - strtotime($lastAwayDay)) <= (self::TRIP_GAP_DAYS + 1) * 86400 + 3600) {
+            if ($withinTrip) {
                 $events[$tripEvent] = array_merge($events[$tripEvent], $dayItems);
             } else {
                 $events[] = $dayItems;

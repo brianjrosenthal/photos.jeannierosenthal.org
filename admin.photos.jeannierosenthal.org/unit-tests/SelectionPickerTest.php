@@ -197,4 +197,14 @@ class SelectionPickerTest
         ]);
         assert_same([1, 5, 6, 2, 3, 4], $ordered);
     }
+
+    public function testADayWithoutAPlaceDuringATripBelongsToTheTrip(): void
+    {
+        $ordered = SelectionPicker::orderForVariety([
+            $this->placed(1, '2022-02-22 10:00:00', 0.9, 'J. N. Ding Darling, Sanibel, Florida, United States'),
+            $this->placed(2, '2022-02-23 10:00:00', 0.8, ''),
+            $this->placed(3, '2022-05-01 10:00:00', 0.5, ''),
+        ]);
+        assert_same([1, 3, 2], $ordered);
+    }
 }
