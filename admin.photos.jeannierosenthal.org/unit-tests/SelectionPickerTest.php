@@ -76,7 +76,7 @@ class SelectionPickerTest
 
     public function testOrderForVarietyDealsOneItemPerEventFirst(): void
     {
-        $home = 'Scarsdale, New York, United States';
+        $home = 'Scarsdale, New York Metropolitan Area, United States';
         $ordered = SelectionPicker::orderForVariety([
             $this->placed(1, '2024-03-08 19:00:00', 0.9, $home),
             $this->placed(2, '2024-03-08 21:00:00', 0.8, $home),          // same day: same event
@@ -130,5 +130,57 @@ class SelectionPickerTest
         assert_same('vahafta', SelectionPicker::topicOf('charlie_vahafta_2.mov'));
         assert_same('flip', SelectionPicker::topicOf('family_flip_into_leaf_pile.mp4'));
         assert_same(null, SelectionPicker::topicOf('IMG_1234.HEIC'));
+    }
+
+    public function testSameTopicMonthsApartIsOneEvent(): void
+    {
+        $clip = fn (int $id, string $at, float $score, string $name) => ['id' => $id, 'taken_at' => $at, 'score' => $score, 'kind' => 'video', 'source' => 'upload', 'original_filename' => $name];
+        $ordered = SelectionPicker::orderForVariety([
+            $clip(1, '2024-03-09 10:00:00', 0.9, 'charlie_vahafta.mov'),
+            $clip(2, '2024-09-28 10:00:00', 0.8, 'charlie_vahafta_2.mov'),
+            $clip(3, '2024-10-26 10:00:00', 0.7, 'charlie_vahafta_3.mov'),
+            $clip(4, '2024-05-09 10:00:00', 0.5, 'charlie_smoothie_bike.mov'),
+        ]);
+        assert_same([1, 4, 2, 3], $ordered);
+    }
+
+    public function testATripAwayIsOneEventEvenWhenItIsMostOfThePool(): void
+    {
+        $chicago = 'Larry Fink Memorial Park, Highland Park, Chicagoland, United States';
+        $ordered = SelectionPicker::orderForVariety([
+            $this->placed(1, '2024-08-20 10:00:00', 0.9, $chicago),
+            $this->placed(2, '2024-08-21 10:00:00', 0.8, $chicago),
+            $this->placed(3, '2024-12-27 10:00:00', 0.5, $chicago),
+        ]);
+        assert_same([1, 3, 2], $ordered);
+    }
+
+    public function testAllFiveFirstWithinEachRoundWithoutRepeatingAnEvent(): void
+    {
+        $clip = fn (int $id, string $at, float $score, string $name, int $tier) => ['id' => $id, 'taken_at' => $at, 'score' => $score, 'kind' => 'video', 'source' => 'upload', 'original_filename' => $name, 'tier' => $tier];
+        $ordered = SelectionPicker::orderForVariety([
+            $clip(1, '2024-06-07 18:00:00', 0.9, 'family_hamotzi.mov', 1),
+            $clip(2, '2024-07-19 18:00:00', 0.8, 'family_hamotzi_2.mov', 1),
+            $clip(3, '2024-07-20 21:00:00', 0.5, 'family_fireworks.mov', 1),
+            $clip(4, '2024-08-11 12:00:00', 0.95, 'charlie_eve_playing.mov', 0),
+        ]);
+        assert_same([1, 3, 4, 2], $ordered);
+        assert_same('suppertime', SelectionPicker::topicOf('lilly_practicing_suppertime.mov'));
+        assert_same('birthday', SelectionPicker::topicOf('lilly_happy_birthday_with_family.mov'));
+        assert_same(['juggling'], SelectionPicker::topicsOf('charlie_juggling2.mov'));
+    }
+
+    public function testOpeningUsesPhotosOfNewEventsBeforeRepeatingAVideoEvent(): void
+    {
+        $clip = fn (int $id, string $at, float $score, string $name) => ['id' => $id, 'taken_at' => $at, 'score' => $score, 'kind' => 'video', 'source' => 'upload', 'original_filename' => $name];
+        $photo = fn (int $id, string $at, float $score) => ['id' => $id, 'taken_at' => $at, 'score' => $score, 'kind' => 'photo'];
+        $picked = SelectionPicker::pickVideosThenBestPhotosForVariety([
+            $clip(1, '2024-09-13 20:00:00', 0.9, 'lilly_birthday_karaoke_1.mov'),
+            $clip(2, '2024-09-13 21:00:00', 0.8, 'lilly_birthday_karaoke_more.mov'),
+            $photo(3, '2024-05-01 12:00:00', 0.7),
+            $photo(4, '2024-09-13 20:30:00', 0.95),
+        ], 10, 120);
+        // opening: the karaoke video, then a photo from another day; then the second karaoke video, then the rest
+        assert_same([1, 3, 2, 4], $picked);
     }
 }

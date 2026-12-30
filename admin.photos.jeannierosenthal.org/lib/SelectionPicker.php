@@ -113,44 +113,80 @@ class SelectionPicker
         $videoIds = array_slice(self::orderForVariety($videos), 0, $limit);
         $chosenPhotoIds = array_flip(self::pickBestSpreadOverTime($photos, $limit - count($videoIds), $minimumGapSeconds));
         $chosenPhotos = array_values(array_filter($photos, fn (array $c) => isset($chosenPhotoIds[(int) $c['id']])));
-        return array_merge($videoIds, self::orderForVariety($chosenPhotos));
+        $photoIds = self::orderForVariety($chosenPhotos);
+        return self::openWithoutRepeats($videoIds, $photoIds, array_merge($videos, $chosenPhotos));
+    }
+
+    /** How many opening items must all come from different events. */
+    public const OPENING_WITHOUT_REPEATS = 10;
+
+    /**
+     * Videos first, except that the opening never repeats an event: when the videos run out
+     * of new events before OPENING_WITHOUT_REPEATS, photos from events not yet shown fill
+     * the opening, and the remaining videos follow it, then the remaining photos.
+     *
+     * @param int[] $videoIds in order
+     * @param int[] $photoIds in order
+     * @return int[]
+     */
+    public static function openWithoutRepeats(array $videoIds, array $photoIds, array $items): array
+    {
+        $eventOf = [];
+        foreach (self::groupIntoEvents($items) as $index => $event) {
+            foreach ($event as $item) {
+                $eventOf[(int) $item['id']] = $index;
+            }
+        }
+        $opening = [];
+        $seen = [];
+        foreach ([$videoIds, $photoIds] as $ids) {
+            foreach ($ids as $id) {
+                if (count($opening) >= self::OPENING_WITHOUT_REPEATS) {
+                    break 2;
+                }
+                $event = $eventOf[$id] ?? "solo$id";
+                if (!isset($seen[$event])) {
+                    $seen[$event] = true;
+                    $opening[] = $id;
+                }
+            }
+        }
+        $inOpening = array_flip($opening);
+        $rest = array_filter(array_merge($videoIds, $photoIds), fn (int $id) => !isset($inOpening[$id]));
+        return array_merge($opening, array_values($rest));
     }
 
     /**
-     * Higher tiers first; within a tier, items are grouped into events (groupIntoEvents)
-     * and dealt out in rounds: the best item of every event, best events first, then
-     * every event's second best, and so on. So no event repeats until all have appeared.
+     * Groups items into events (groupIntoEvents) and deals them out in rounds: the best
+     * item of every event first, then every event's second best, and so on, so no event
+     * repeats until all have appeared. Within a round, a higher "tier" (all five of you,
+     * for Family) goes first, then the better score.
      *
      * @param array<array{id:int|string,taken_at:string,score:float|string,place?:?string,tier?:int|string}> $items
      * @return int[]
      */
     public static function orderForVariety(array $items): array
     {
-        $byTier = [];
-        foreach ($items as $item) {
-            $byTier[(int) ($item['tier'] ?? 0)][] = $item;
+        $rank = fn (array $a, array $b) => [(int) ($b['tier'] ?? 0), (float) $b['score'], $a['taken_at'], (int) $a['id']]
+            <=> [(int) ($a['tier'] ?? 0), (float) $a['score'], $b['taken_at'], (int) $b['id']];
+        $events = self::groupIntoEvents($items);
+        foreach ($events as &$event) {
+            usort($event, $rank);
         }
-        krsort($byTier);
+        unset($event);
         $ordered = [];
-        foreach ($byTier as $tierItems) {
-            $events = self::groupIntoEvents($tierItems);
-            foreach ($events as &$event) {
-                usort($event, fn (array $a, array $b) => [(float) $b['score'], (int) $a['id']] <=> [(float) $a['score'], (int) $b['id']]);
+        for ($round = 0; $events; $round++) {
+            $dealt = [];
+            foreach ($events as $index => $event) {
+                if (isset($event[$round])) {
+                    $dealt[] = $event[$round];
+                } else {
+                    unset($events[$index]);
+                }
             }
-            unset($event);
-            for ($round = 0; $events; $round++) {
-                $dealt = [];
-                foreach ($events as $index => $event) {
-                    if (isset($event[$round])) {
-                        $dealt[] = $event[$round];
-                    } else {
-                        unset($events[$index]);
-                    }
-                }
-                usort($dealt, fn (array $a, array $b) => [(float) $b['score'], $a['taken_at']] <=> [(float) $a['score'], $b['taken_at']]);
-                foreach ($dealt as $item) {
-                    $ordered[] = (int) $item['id'];
-                }
+            usort($dealt, $rank);
+            foreach ($dealt as $item) {
+                $ordered[] = (int) $item['id'];
             }
         }
         return $ordered;
@@ -159,9 +195,9 @@ class SelectionPicker
     /**
      * Events: each day is one event, and consecutive days spent in the same place away
      * from home (a trip: same state/country, by the last two parts of the place name)
-     * are one event. Home is the most common place of the items. Then events that share
-     * a topic word in a named file ("lilly_snoopy_red_baron" -> snoopy) within two weeks
-     * of each other are merged: two nights of the same show are one event.
+     * are one event (home: HOME_REGIONS). Then events whose named files share their first
+     * topic word ("charlie_vahafta", "charlie_vahafta_3"; "lilly_happy_birthday_with_family",
+     * "lilly_birthday_karaoke") are merged, however far apart.
      *
      * @return array<int, array<int, array>> events, each a list of items
      */
@@ -186,14 +222,12 @@ class SelectionPicker
             arsort($counts);
             $regionOfDay[$day] = $counts ? array_key_first($counts) : null;
         }
-        arsort($regionCounts);
-        $home = $regionCounts ? array_key_first($regionCounts) : null;
 
         $events = [];
         $previousDay = null;
         foreach ($byDay as $day => $dayItems) {
             $region = $regionOfDay[$day];
-            $continuesTrip = $previousDay !== null && $region !== null && $region !== $home
+            $continuesTrip = $previousDay !== null && $region !== null && !in_array($region, self::HOME_REGIONS, true)
                 && $regionOfDay[$previousDay] === $region
                 && (strtotime($day) - strtotime($previousDay)) <= 86400 + 3600;
             if ($continuesTrip) {
@@ -206,53 +240,60 @@ class SelectionPicker
         return self::mergeEventsSharingATopic($events);
     }
 
-    private const TOPIC_WINDOW_SECONDS = 14 * 86400;
-    private const NOT_TOPICS = ['brian', 'jeannie', 'lilly', 'charlie', 'eve', 'evie', 'family', 'and', 'with', 'the', 'a', 'img', 'mov'];
+    /** Home, by the last two parts of a Photos place name (Scarsdale and around; Manhattan). */
+    private const HOME_REGIONS = ['new york metropolitan area, united states', 'north hudson, united states'];
+    private const NOT_TOPICS = ['brian', 'jeannie', 'lilly', 'charlie', 'eve', 'evie', 'family', 'and', 'with', 'the', 'her', 'his',
+        'she', 'for', 'more', 'img', 'mov', 'mp4', 'trimmed', 'cropped', 'better', 'part', 'happy', 'practicing'];
 
-    /** First word of a named file that is not a person or a filler word: "charlie_vahafta_2.mov" -> "vahafta". */
-    public static function topicOf(?string $filename): ?string
+    /** Words of a named file that are not people or filler: "lilly_practicing_suppertime" -> practicing, suppertime. */
+    public static function topicsOf(?string $filename): array
     {
         $stem = strtolower(pathinfo((string) $filename, PATHINFO_FILENAME));
+        $topics = [];
         foreach (preg_split('/[^a-z0-9]+/', $stem) as $word) {
-            if ($word !== '' && !ctype_digit($word) && strlen($word) > 2 && !in_array($word, self::NOT_TOPICS, true)) {
-                return $word;
+            $word = preg_replace('/\d+$/', '', $word);   // juggling2 -> juggling
+            if (strlen($word) > 2 && !in_array($word, self::NOT_TOPICS, true)) {
+                $topics[] = $word;
             }
         }
-        return null;
+        return array_values(array_unique($topics));
+    }
+
+    /** The first topic word: "charlie_vahafta_2.mov" -> "vahafta". */
+    public static function topicOf(?string $filename): ?string
+    {
+        return self::topicsOf($filename)[0] ?? null;
     }
 
     private static function mergeEventsSharingATopic(array $events): array
     {
-        $merged = true;
-        while ($merged) {
-            $merged = false;
-            $info = [];
-            foreach ($events as $index => $event) {
-                $topics = [];
-                foreach ($event as $item) {
-                    if (($item['source'] ?? '') === 'upload' && ($topic = self::topicOf($item['original_filename'] ?? null)) !== null) {
-                        $topics[$topic] = true;
-                    }
+        $eventOfTopic = [];
+        $parent = array_keys($events);
+        $find = function (int $i) use (&$parent, &$find): int { return $parent[$i] === $i ? $i : ($parent[$i] = $find($parent[$i])); };
+        foreach ($events as $index => $event) {
+            foreach ($event as $item) {
+                if (($item['source'] ?? '') !== 'upload') {
+                    continue;
                 }
-                $times = array_map(fn (array $item) => strtotime($item['taken_at']), $event);
-                $info[$index] = [$topics, min($times), max($times)];
-            }
-            foreach ($info as $a => [$topicsA, $fromA, $toA]) {
-                foreach ($info as $b => [$topicsB, $fromB, $toB]) {
-                    if ($b <= $a || !array_intersect_key($topicsA, $topicsB)) {
-                        continue;
-                    }
-                    if ($fromB - $toA <= self::TOPIC_WINDOW_SECONDS && $fromA - $toB <= self::TOPIC_WINDOW_SECONDS) {
-                        $events[$a] = array_merge($events[$a], $events[$b]);
-                        unset($events[$b]);
-                        $events = array_values($events);
-                        $merged = true;
-                        continue 3;
-                    }
+                // Only the first topic word: merging on every shared word ("singing", "piano")
+                // chains unrelated events together.
+                $topic = self::topicOf($item['original_filename'] ?? null);
+                if ($topic === null) {
+                    continue;
+                }
+                if (isset($eventOfTopic[$topic])) {
+                    $parent[$find($index)] = $find($eventOfTopic[$topic]);
+                } else {
+                    $eventOfTopic[$topic] = $index;
                 }
             }
         }
-        return $events;
+        $merged = [];
+        foreach ($events as $index => $event) {
+            $root = $find($index);
+            $merged[$root] = array_merge($merged[$root] ?? [], $event);
+        }
+        return array_values($merged);
     }
 
     /** "Disney Springs, Lake Buena Vista, Florida, United States" -> "florida, united states". */
