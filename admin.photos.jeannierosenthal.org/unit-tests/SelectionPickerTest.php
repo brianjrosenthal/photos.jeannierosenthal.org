@@ -183,4 +183,18 @@ class SelectionPickerTest
         // opening: the karaoke video, then a photo from another day; then the second karaoke video, then the rest
         assert_same([1, 3, 2, 4], $picked);
     }
+
+    public function testATripAcrossCountriesWithGapsIsOneEvent(): void
+    {
+        $home = 'Scarsdale, New York Metropolitan Area, United States';
+        $ordered = SelectionPicker::orderForVariety([
+            $this->placed(1, '2023-12-19 10:00:00', 0.9, 'Cozumel, Quintana Roo, Mexico'),
+            $this->placed(2, '2023-12-23 10:00:00', 0.8, 'Jaco, Puntarenas, Costa Rica'),   // 3 days at sea between
+            $this->placed(3, '2023-12-30 10:00:00', 0.7, 'Orotina, Alajuela, Costa Rica'),  // 6 days later, but 12-26..29 below
+            $this->placed(4, '2023-12-27 10:00:00', 0.6, 'Playa Biesanz, Puntarenas, Costa Rica'),
+            $this->placed(5, '2024-01-02 10:00:00', 0.5, $home),
+            $this->placed(6, '2024-01-04 10:00:00', 0.4, 'Somewhere, Puntarenas, Costa Rica'), // after a day home: new trip
+        ]);
+        assert_same([1, 5, 6, 2, 3, 4], $ordered);
+    }
 }

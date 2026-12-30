@@ -193,9 +193,8 @@ class SelectionPicker
     }
 
     /**
-     * Events: each day is one event, and consecutive days spent in the same place away
-     * from home (a trip: same state/country, by the last two parts of the place name)
-     * are one event (home: HOME_REGIONS). Then events whose named files share their first
+     * Events: each day is one event, and days away from home close together (a trip,
+     * see below) are one event (home: HOME_REGIONS). Then events whose named files share their first
      * topic word ("charlie_vahafta", "charlie_vahafta_3"; "lilly_happy_birthday_with_family",
      * "lilly_birthday_karaoke") are merged, however far apart.
      *
@@ -223,22 +222,36 @@ class SelectionPicker
             $regionOfDay[$day] = $counts ? array_key_first($counts) : null;
         }
 
+        // A trip: days away from home with at most TRIP_GAP_DAYS days between them and no day
+        // at home in between, wherever they are (a cruise from Mexico to Costa Rica is one trip).
+        // Days with no place (e.g. phone videos) are their own events and do not break a trip.
         $events = [];
-        $previousDay = null;
+        $tripEvent = null;
+        $lastAwayDay = null;
         foreach ($byDay as $day => $dayItems) {
             $region = $regionOfDay[$day];
-            $continuesTrip = $previousDay !== null && $region !== null && !in_array($region, self::HOME_REGIONS, true)
-                && $regionOfDay[$previousDay] === $region
-                && (strtotime($day) - strtotime($previousDay)) <= 86400 + 3600;
-            if ($continuesTrip) {
-                $events[count($events) - 1] = array_merge($events[count($events) - 1], $dayItems);
+            if ($region === null) {
+                $events[] = $dayItems;
+                continue;
+            }
+            if (in_array($region, self::HOME_REGIONS, true)) {
+                $events[] = $dayItems;
+                $tripEvent = $lastAwayDay = null;
+                continue;
+            }
+            if ($tripEvent !== null && (strtotime($day) - strtotime($lastAwayDay)) <= (self::TRIP_GAP_DAYS + 1) * 86400 + 3600) {
+                $events[$tripEvent] = array_merge($events[$tripEvent], $dayItems);
             } else {
                 $events[] = $dayItems;
+                $tripEvent = count($events) - 1;
             }
-            $previousDay = $day;
+            $lastAwayDay = $day;
         }
         return self::mergeEventsSharingATopic($events);
     }
+
+    /** Days without photos a trip may have between its days (travel days, days at sea). */
+    private const TRIP_GAP_DAYS = 3;
 
     /** Home, by the last two parts of a Photos place name (Scarsdale and around; Manhattan). */
     private const HOME_REGIONS = ['new york metropolitan area, united states', 'north hudson, united states'];
