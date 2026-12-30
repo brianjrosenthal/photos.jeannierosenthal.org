@@ -80,7 +80,8 @@ def sections_for(name: str) -> tuple[list[str], list[str]]:
 
 def people_in(name: str) -> list[str]:
     """Family members named in a file name, in family order ("brian_jeannie_dancing" -> brian, jeannie)."""
-    words = set(Path(name).stem.lower().replace("-", "_").split("_"))
+    stem = Path(name).stem.lower().replace("-", "_").replace("charlie_brown", "charliebrown")  # Snoopy's Charlie Brown is not Charlie
+    words = set(stem.split("_"))
     words |= {ALIASES[word] for word in words if word in ALIASES}
     return [slug for slug in PEOPLE if slug in words]
 
