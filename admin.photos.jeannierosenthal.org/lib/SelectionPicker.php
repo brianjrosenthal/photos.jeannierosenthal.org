@@ -98,16 +98,16 @@ class SelectionPicker
      * Auto-pick for variety: every video, then the best photos (pickBestSpreadOverTime)
      * for the places left, each group ordered by orderForVariety so the opening
      * items come from many different moments instead of one busy afternoon.
-     * Items with no score (0, e.g. a clip with no Photos original) get the pool's median.
+     * Items with no score (0, e.g. a clip with no Photos original) get the median of
+     * their own kind (videos score lower than photos, so a shared median would put them first).
      *
      * @param array<array{id:int|string,kind:string,taken_at:string,score:float|string}> $candidates
      * @return int[]
      */
     public static function pickVideosThenBestPhotosForVariety(array $candidates, int $limit, int $minimumGapSeconds, int $momentGapSeconds): array
     {
-        $candidates = self::giveUnscoredTheMedianScore($candidates);
-        $videos = array_values(array_filter($candidates, fn (array $c) => $c['kind'] === 'video'));
-        $photos = array_values(array_filter($candidates, fn (array $c) => $c['kind'] !== 'video'));
+        $videos = self::giveUnscoredTheMedianScore(array_values(array_filter($candidates, fn (array $c) => $c['kind'] === 'video')));
+        $photos = self::giveUnscoredTheMedianScore(array_values(array_filter($candidates, fn (array $c) => $c['kind'] !== 'video')));
         $videoIds = array_slice(self::orderForVariety($videos, $momentGapSeconds), 0, $limit);
         $chosenPhotoIds = array_flip(self::pickBestSpreadOverTime($photos, $limit - count($videoIds), $minimumGapSeconds));
         $chosenPhotos = array_values(array_filter($photos, fn (array $c) => isset($chosenPhotoIds[(int) $c['id']])));

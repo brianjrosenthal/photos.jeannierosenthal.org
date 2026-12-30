@@ -11,6 +11,7 @@ YEAR="$1"; LIST="$2"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 ORIGINALS="$ROOT/export/$YEAR/originals"
 INCOMING="$ROOT/export/$YEAR/incoming"
+mkdir -p "$ORIGINALS"
 ok=0; failed=0
 while IFS=$'\t' read -r uuid kind name _; do
   [ -n "$uuid" ] || continue

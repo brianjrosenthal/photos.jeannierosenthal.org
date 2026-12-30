@@ -88,9 +88,11 @@ class SelectionPickerTest
             $this->candidate(1, '2025-01-02 10:00:00', 0.9),
             $this->candidate(2, '2025-03-01 10:00:00', 0.5),
             $this->candidate(3, '2025-05-01 10:00:00', 0.1),
-            $this->candidate(4, '2025-12-06 12:00:00', 0.0, 'video'), // unscored: median 0.5
+            $this->candidate(4, '2025-12-06 12:00:00', 0.0, 'video'), // unscored: median of the videos, 0.3
             $this->candidate(5, '2025-08-01 12:00:00', 0.7, 'video'),
-        ], 4, 120, 5400);
-        assert_same([5, 4, 1, 2], $picked);
+            $this->candidate(6, '2025-09-01 12:00:00', 0.3, 'video'),
+            $this->candidate(7, '2025-10-01 12:00:00', 0.2, 'video'),
+        ], 6, 120, 5400);
+        assert_same([5, 6, 4, 7, 1, 2], $picked);
     }
 }
