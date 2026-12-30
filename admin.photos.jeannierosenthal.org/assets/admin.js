@@ -54,7 +54,29 @@
     return Array.prototype.map.call(board.querySelectorAll('#selected-grid .tile'), function (tile) { return tile.dataset.mediaId; });
   }
 
+  // Click a tile's number to send it to another position.
+  function moveToPosition(tile, current) {
+    var ids = selectedIds();
+    var answer = window.prompt('Move to which position? (1 to ' + ids.length + ')', String(current));
+    if (answer === null) return;
+    var target = parseInt(answer, 10);
+    if (!(target >= 1 && target <= ids.length) || String(target) !== answer.trim()) {
+      showError('Enter a number from 1 to ' + ids.length + '.');
+      return;
+    }
+    if (target === current) return;
+    var id = tile.dataset.mediaId;
+    ids.splice(ids.indexOf(id), 1);
+    ids.splice(target - 1, 0, id);
+    postBoardChange('/selections/reorder_ajax.php', { 'media_ids[]': ids }).catch(function () {});
+  }
+
   board.addEventListener('click', function (event) {
+    var positionButton = event.target.closest('#selected-grid .position');
+    if (positionButton) {
+      moveToPosition(positionButton.closest('.tile'), parseInt(positionButton.dataset.position, 10));
+      return;
+    }
     var actionButton = event.target.closest('.tile-action');
     if (actionButton) {
       var tile = actionButton.closest('.tile');

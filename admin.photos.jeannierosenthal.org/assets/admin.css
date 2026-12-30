@@ -49,6 +49,9 @@ button.link-button { border: 0; background: none; color: var(--accent); padding:
 .badge, .position { position: absolute; font-size: 12px; padding: 2px 7px; border-radius: 10px; background: rgba(0,0,0,.65); color: #fff; }
 .badge { left: 6px; bottom: 6px; }
 .position { left: 6px; top: 6px; font-weight: 600; }
+.selected-grid .tile { position: relative; }
+button.position { z-index: 1; border: 0; font: inherit; font-size: 12px; font-weight: 600; line-height: 1.4; cursor: pointer; }
+button.position:hover, button.position:focus-visible { background: var(--accent); color: #fff; }
 .tile-meta { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 5px 6px 5px 8px; font-size: 12px; color: var(--muted); }
 .tile-meta span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tile-action { flex: none; width: 26px; height: 26px; padding: 0; line-height: 1; font-size: 17px; border-radius: 50%; }

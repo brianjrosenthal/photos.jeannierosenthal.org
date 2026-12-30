@@ -149,8 +149,8 @@ class SelectionUIManager
   <button type="button" class="tile-image" data-preview="<?= h($full) ?>" data-kind="<?= h($media['kind']) ?>" data-original="<?= h($this->mediaBaseUrl . '/' . $media['original_key']) ?>" title="<?= h($people) ?>">
     <img src="<?= h($thumb) ?>" alt="" loading="lazy" draggable="false">
     <?php if ($isVideo): ?><span class="badge">▶ <?= (int) round((float) $media['duration_seconds']) ?>s</span><?php endif; ?>
-    <?php if ($position !== null): ?><span class="position"><?= $position ?></span><?php endif; ?>
   </button>
+  <?php if ($position !== null): ?><button type="button" class="position" data-position="<?= $position ?>" title="Move to another position">#<?= $position ?></button><?php endif; ?>
   <button type="button" class="tile-title<?= $media['site_title'] === '' ? ' is-empty' : '' ?>" data-title="<?= h($media['site_title']) ?>"
           title="Title shown with this photo on the site (same in every category)"><?= $media['site_title'] === '' ? 'Add title' : h($media['site_title']) ?></button>
   <?php if ($isVideo): ?>
