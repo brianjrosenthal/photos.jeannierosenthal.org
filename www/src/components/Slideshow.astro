@@ -108,6 +108,7 @@ const inlineCss = `
     {hasVideo && (
       <div class="player-controls">
         <span class="sound-hint" id="sound-hint" hidden>Tap for sound</span>
+        <span class="video-time" id="video-time" aria-hidden="true" hidden></span>
         <button class="player-btn" id="sound-toggle" type="button" aria-label="Turn sound on" aria-pressed="false" hidden={first.type !== 'video'}>
           <svg class="icon-off" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M3 9v6h4l5 5V4L7 9H3z"/>
@@ -154,6 +155,7 @@ const inlineCss = `
     const soundBtn = document.getElementById('sound-toggle') as HTMLButtonElement | null;
     const soundHint = document.getElementById('sound-hint') as HTMLElement | null;
     const playBtn = document.getElementById('play-toggle') as HTMLButtonElement | null;
+    const timeEl = document.getElementById('video-time') as HTMLElement | null;
     const wideMQ = window.matchMedia(cfg.wideQuery);
 
     let current = 0;
@@ -262,7 +264,22 @@ const inlineCss = `
       }
     }
 
+    /** "22 / 90 s": seconds played / length, within the trimmed part of the current video. */
+    function updateTime() {
+      if (!timeEl) return;
+      const el = slides[current];
+      const v = videoOf(el);
+      const start = startOf(el);
+      const end = endOf(el) || (v && Number.isFinite(v.duration) ? v.duration : 0);
+      if (!v || end <= start) { timeEl.hidden = true; return; }
+      const total = end - start;
+      const played = Math.min(total, Math.max(0, v.currentTime - start));
+      timeEl.textContent = `${Math.floor(played)} / ${Math.round(total)} s`;
+      timeEl.hidden = false;
+    }
+
     function updateControls() {
+      updateTime();
       const v = videoOf(slides[current]);
       if (playBtn) {
         playBtn.hidden = !v;
@@ -484,12 +501,13 @@ const inlineCss = `
         v.addEventListener('ended', () => reachedEnd(i, v));
         // The trimmed end: pause there and move on, as if the file had ended.
         v.addEventListener('timeupdate', () => {
+          if (i === current) updateTime();
           const end = endOf(el);
           if (end && v.currentTime >= end && !v.paused) { v.pause(); reachedEnd(i, v); }
         });
         v.addEventListener('play', () => { if (i === current) updateControls(); });
         v.addEventListener('pause', () => { if (i === current) updateControls(); });
-        v.addEventListener('loadedmetadata', () => { if (!el.dataset.width) layoutMedia(el); });
+        v.addEventListener('loadedmetadata', () => { if (!el.dataset.width) layoutMedia(el); if (i === current) updateTime(); });
         // A video that cannot load must not stall the show: treat it like a photo.
         v.addEventListener('error', () => {
           if (i !== current || !v.getAttribute('src') || slides.length < 2) return;
