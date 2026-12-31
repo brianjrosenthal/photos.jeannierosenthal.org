@@ -24,6 +24,19 @@ have to export, join and name clips first:
 - **Videos later:** when the user has a named folder ready, run step 3 with
   `--position none`, upload, and run `add_uploaded_media.php`. The clips appear in the admin as
   candidates (the "videos" view lists them) without moving anything the user has arranged.
+
+**Where home was, and who was born.** The picker's events depend on home: a day at home is
+its own event, and days away make one trip.
+
+- **Home:** Scarsdale and Manhattan from 2018. London (Greater London) from August 2014
+  through 2017. The Bay Area (Mountain View, Palo Alto and around) until July 2014. These
+  are `HOME_REGIONS` and `EARLIER_HOMES` in `lib/SelectionPicker.php`.
+- **The rest of England or California counts as a trip,** even in the years we lived there.
+- **Eve was born on Jul 21, 2017.** `people.first_year` (2017 for Eve) hides her section in
+  earlier years. "Everyone" in a Family photo means the people born by then.
+- **Non-favorites for a section** (Eve's first months): make a contact sheet from Photos'
+  local previews, let the user tick the ones they want, and download only those. Import
+  them without picking, so they appear as unselected candidates.
   Videos-first ordering then applies to whatever the user adds. Never re-pick a section to fit
   them in.
 
