@@ -19,6 +19,12 @@ export const siteConfig = {
    */
   mediaBase: (import.meta.env.PUBLIC_MEDIA_BASE || '').trim().replace(/\/+$/, '') || '/media',
 
+  /**
+   * A year that stands for a range of small years: its photos are stored under the last
+   * year of the range, and it is shown with this label.
+   */
+  yearLabels: { 2008: '2005–2008' } as Record<number, string>,
+
   /** How many years the header menu shows before "Previous". */
   menuYears: 3,
 

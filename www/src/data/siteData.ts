@@ -128,6 +128,8 @@ export const menuYears: number[] = years.slice(0, siteConfig.menuYears);
 export const previousYears: number[] = years.slice(siteConfig.menuYears);
 
 export const yearUrl = (year: number) => `/${year}/`;
+/** How a year is shown: "2021", or a range such as "2005–2008" (siteConfig.yearLabels). */
+export const yearLabel = (year: number) => siteConfig.yearLabels[year] ?? String(year);
 export const categoryUrl = (year: number, category: string) =>
   category === FAMILY ? yearUrl(year) : `/${year}/${category}/`;
 
