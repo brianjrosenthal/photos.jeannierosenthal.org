@@ -207,4 +207,29 @@ class SelectionPickerTest
         ]);
         assert_same([1, 3, 2], $ordered);
     }
+
+    public function testADayWithoutAPlaceJustBeforeATripStartsTheTrip(): void
+    {
+        $home = 'Scarsdale, New York Metropolitan Area, United States';
+        $ordered = SelectionPicker::orderForVariety([
+            $this->placed(1, '2019-12-27 10:00:00', 0.9, ''),                                   // Israel, no place
+            $this->placed(2, '2019-12-30 10:00:00', 0.8, 'Masada, Ein Bokek, Southern District, Israel'),
+            $this->placed(3, '2019-11-01 10:00:00', 0.5, $home),
+            $this->placed(4, '2019-10-01 10:00:00', 0.4, ''),                                   // a day home after it
+            $this->placed(5, '2019-11-03 10:00:00', 0.3, 'Kent, Connecticut, United States'),
+        ]);
+        assert_same([1, 3, 4, 5, 2], $ordered);
+    }
+
+    public function testDaysWithoutAPlaceKeepATripGoing(): void
+    {
+        $ordered = SelectionPicker::orderForVariety([
+            $this->placed(1, '2019-12-25 10:00:00', 0.9, 'Shilat, Central District, Israel'),
+            $this->placed(2, '2019-12-27 10:00:00', 0.8, ''),
+            $this->placed(3, '2019-12-29 10:00:00', 0.7, 'Old City Jerusalem'),               // no region
+            $this->placed(4, '2019-12-31 10:00:00', 0.6, 'Masada, Ein Bokek, Southern District, Israel'),
+            $this->placed(5, '2019-11-01 10:00:00', 0.5, 'Scarsdale, New York Metropolitan Area, United States'),
+        ]);
+        assert_same([1, 5, 2, 3, 4], $ordered);
+    }
 }

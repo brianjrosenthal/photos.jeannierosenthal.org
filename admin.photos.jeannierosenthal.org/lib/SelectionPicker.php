@@ -225,35 +225,51 @@ class SelectionPicker
         // A trip: days away from home with at most TRIP_GAP_DAYS days between them and no day
         // at home in between, wherever they are (a cruise from Mexico to Costa Rica is one trip).
         // A day with no place at all joins a trip still under way (photos on a trip without a
-        // location); otherwise it is its own event. It never breaks a trip.
+        // location), or one that starts within TRIP_GAP_DAYS after it with no day at home between;
+        // otherwise it is its own event. It never breaks a trip.
         $events = [];
         $tripEvent = null;
         $lastAwayDay = null;
+        $placelessSinceHome = [];   // event index => day, of placeless days not in a trip
         foreach ($byDay as $day => $dayItems) {
             $region = $regionOfDay[$day];
             $withinTrip = $tripEvent !== null && (strtotime($day) - strtotime($lastAwayDay)) <= (self::TRIP_GAP_DAYS + 1) * 86400 + 3600;
             if ($region === null) {
                 if ($withinTrip) {
                     $events[$tripEvent] = array_merge($events[$tripEvent], $dayItems);
+                    $lastAwayDay = $day;   // no day at home yet: the trip goes on
                 } else {
                     $events[] = $dayItems;
+                    $placelessSinceHome[array_key_last($events)] = $day;
                 }
                 continue;
             }
             if (in_array($region, self::HOME_REGIONS, true)) {
                 $events[] = $dayItems;
                 $tripEvent = $lastAwayDay = null;
+                $placelessSinceHome = [];
                 continue;
             }
             if ($withinTrip) {
                 $events[$tripEvent] = array_merge($events[$tripEvent], $dayItems);
             } else {
-                $events[] = $dayItems;
-                $tripEvent = count($events) - 1;
+                // A new trip: the placeless days just before it (no home day between) are its start.
+                $start = $dayItems;
+                $firstDay = $day;
+                foreach (array_reverse($placelessSinceHome, true) as $index => $placelessDay) {
+                    if (strtotime($firstDay) - strtotime($placelessDay) > (self::TRIP_GAP_DAYS + 1) * 86400 + 3600) {
+                        break;
+                    }
+                    $start = array_merge($events[$index], $start);
+                    unset($events[$index], $placelessSinceHome[$index]);
+                    $firstDay = $placelessDay;
+                }
+                $events[] = $start;
+                $tripEvent = array_key_last($events);
             }
             $lastAwayDay = $day;
         }
-        return self::mergeEventsSharingATopic($events);
+        return self::mergeEventsSharingATopic(array_values($events));
     }
 
     /** Days without photos a trip may have between its days (travel days, days at sea). */

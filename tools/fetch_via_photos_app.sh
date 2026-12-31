@@ -31,7 +31,7 @@ end timeout" >/dev/null 2>"$dir.err"
       last=$size
     fi
     sleep 4; waited=$((waited + 4))
-    [ -z "$file" ] && [ $waited -ge 90 ] && break
+    [ -z "$file" ] && [ $waited -ge 240 ] && break   # older iCloud photos can take minutes to arrive
   done
   if [ -n "$file" ] && [ "${last:-0}" -gt 0 ]; then
     mv "$file" "$ORIGINALS/$uuid.${file##*.}"; rm -rf "$dir" "$dir.err"
