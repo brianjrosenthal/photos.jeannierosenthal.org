@@ -122,3 +122,6 @@ button.position:hover, button.position:focus-visible { background: var(--accent)
 .trim-fields { display: grid; grid-template-columns: auto auto; gap: 8px 12px; align-items: end; justify-content: start; margin-bottom: 8px; }
 .trim-fields label { display: grid; gap: 4px; font-size: 13px; }
 .trim-fields input { font: inherit; padding: 6px 8px; border: 1px solid #c9ccd1; border-radius: 6px; width: 9em; }
+/* A candidate that looks like an item already selected (lib/ImageHash.php). */
+.tile.is-duplicate .tile-image img { opacity: .45; }
+.duplicate-badge { position: absolute; left: 6px; right: 6px; top: 6px; font-size: 12px; font-weight: 600; padding: 3px 7px; border-radius: 10px; background: #b4541d; color: #fff; text-align: center; }

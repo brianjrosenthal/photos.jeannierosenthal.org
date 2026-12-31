@@ -34,7 +34,7 @@ class SelectionManagement
         >= (SELECT COUNT(*) FROM people p WHERE p.first_year IS NULL OR p.first_year <= m.year))';
 
     private const MEDIA_COLUMNS_SQL =
-        "m.id, m.photos_uuid, m.year, m.kind, m.taken_at, m.width, m.height, m.duration_seconds, m.place, m.original_key, m.site_title, m.play_start, m.play_end,
+        "m.id, m.photos_uuid, m.year, m.kind, m.taken_at, m.width, m.height, m.duration_seconds, m.place, m.original_key, m.site_title, m.play_start, m.play_end, m.image_hash,
          (SELECT GROUP_CONCAT(p.slug ORDER BY p.sort_order) FROM media_people mp JOIN people p ON p.id = mp.person_id
            WHERE mp.media_id = m.id) AS people_slugs,
          (SELECT GROUP_CONCAT(CONCAT(p.slug, ':', mp.face_x, ':', mp.face_y)) FROM media_people mp JOIN people p ON p.id = mp.person_id
@@ -86,6 +86,19 @@ class SelectionManagement
         $statement = $this->pdo->prepare('SELECT category_id, COUNT(*) FROM selections WHERE year = ? GROUP BY category_id');
         $statement->execute([$year]);
         return array_map('intval', $statement->fetchAll(PDO::FETCH_KEY_PAIR));
+    }
+
+    /** Every selected item of the year that has an image hash: media_id, image_hash, category_id, category_name, position. */
+    public function listSelectedImageHashes(int $year): array
+    {
+        $statement = $this->pdo->prepare(
+            'SELECT s.media_id, m.image_hash, s.category_id, c.name AS category_name, s.position
+             FROM selections s JOIN media m ON m.id = s.media_id JOIN categories c ON c.id = s.category_id
+             WHERE s.year = ? AND m.image_hash IS NOT NULL
+             ORDER BY c.sort_order, s.position'
+        );
+        $statement->execute([$year]);
+        return $statement->fetchAll();
     }
 
     /** Selected media for a year + category, in display order. */

@@ -31,6 +31,7 @@ class SelectionUIManager
             'tag' => 'that match the ' . $category['name'] . ' rule (' . self::describeTagRule($category) . ')',
             default => 'with ' . $category['name'],
         };
+        $duplicates = self::findNearDuplicates($candidates, $this->selections->listSelectedImageHashes($year), (int) $category['id']);
         $poolUrl = fn (string $p) => '/selections/index.php?' . http_build_query(['year' => $year, 'category' => $category['slug'], 'pool' => $p]);
 
         ob_start(); ?>
@@ -74,12 +75,43 @@ class SelectionUIManager
   <?php endif; ?>
   <ul class="media-grid candidate-grid">
     <?php foreach ($candidates as $media): ?>
-      <?= $this->renderTile($media, 'add', null, $category) ?>
+      <?= $this->renderTile($media, 'add', null, $category, $duplicates[(int) $media['id']] ?? null) ?>
     <?php endforeach; ?>
   </ul>
 </section>
 <?php
         return ob_get_clean();
+    }
+
+    /**
+     * For each candidate that looks like an item already selected this year:
+     * media id => "Same photo as #3" / "Near-duplicate of #3" (this section) or
+     * "… of one in Family" (another section). Matches in this section come first.
+     */
+    public static function findNearDuplicates(array $candidates, array $selectedHashes, int $categoryId): array
+    {
+        $here = $elsewhere = [];
+        foreach ($selectedHashes as $row) {
+            if ((int) $row['category_id'] === $categoryId) {
+                $here['#' . $row['position']] = ['id' => (int) $row['media_id'], 'hash' => $row['image_hash']];
+            } else {
+                $elsewhere['one in ' . $row['category_name'] . ' #' . $row['position']] = ['id' => (int) $row['media_id'], 'hash' => $row['image_hash']];
+            }
+        }
+        $labels = [];
+        foreach ($candidates as $media) {
+            $id = (int) $media['id'];
+            // The very same item selected in another section is not a duplicate.
+            $hashesOf = fn (array $group) => array_map(fn ($item) => $item['id'] === $id ? null : $item['hash'], $group);
+            $match = ImageHash::nearestDuplicate($media['image_hash'] ?? null, $hashesOf($here))
+                ?? ImageHash::nearestDuplicate($media['image_hash'] ?? null, $hashesOf($elsewhere));
+            if ($match !== null) {
+                [$what, $distance] = $match;
+                $what = preg_replace('/^(one in .*) #\d+$/', '$1', (string) $what);
+                $labels[$id] = ($distance <= 3 ? 'Same photo as ' : 'Near-duplicate of ') . $what;
+            }
+        }
+        return $labels;
     }
 
     /**
@@ -139,7 +171,7 @@ class SelectionUIManager
         return 'Trim: ' . $format((float) ($media['play_start'] ?? 0)) . ' – ' . $format((float) ($media['play_end'] ?? $media['duration_seconds']));
     }
 
-    private function renderTile(array $media, string $action, ?int $position, array $category): string
+    private function renderTile(array $media, string $action, ?int $position, array $category, ?string $duplicateOf = null): string
     {
         $year = (int) $media['year'];
         $uuid = $media['photos_uuid'];
@@ -151,9 +183,10 @@ class SelectionUIManager
         $positioning = $action === 'remove' ? $this->describePositioning($media, $category) : null;
 
         ob_start(); ?>
-<li class="tile" data-media-id="<?= (int) $media['id'] ?>" <?= $action === 'remove' ? 'draggable="true"' : '' ?>>
+<li class="tile<?= $duplicateOf !== null ? ' is-duplicate' : '' ?>" data-media-id="<?= (int) $media['id'] ?>" <?= $action === 'remove' ? 'draggable="true"' : '' ?>>
   <button type="button" class="tile-image" data-preview="<?= h($full) ?>" data-kind="<?= h($media['kind']) ?>" data-original="<?= h($this->mediaBaseUrl . '/' . $media['original_key']) ?>" title="<?= h($people) ?>">
     <img src="<?= h($thumb) ?>" alt="" loading="lazy" draggable="false">
+    <?php if ($duplicateOf !== null): ?><span class="duplicate-badge"><?= h($duplicateOf) ?></span><?php endif; ?>
     <?php if ($isVideo): ?><span class="badge">▶ <?= (int) round((float) $media['duration_seconds']) ?>s</span><?php endif; ?>
   </button>
   <?php if ($position !== null): ?><button type="button" class="position" data-position="<?= $position ?>" title="Move to another position">#<?= $position ?></button><?php endif; ?>
