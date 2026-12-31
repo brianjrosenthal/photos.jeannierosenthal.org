@@ -212,7 +212,7 @@ class SelectionPicker
         foreach ($byDay as $day => $dayItems) {
             $counts = [];
             foreach ($dayItems as $item) {
-                $region = self::regionOf($item['place'] ?? null);
+                $region = self::regionOf($item['place'] ?? null, $day);
                 if ($region !== null) {
                     $counts[$region] = ($counts[$region] ?? 0) + 1;
                     $regionCounts[$region] = ($regionCounts[$region] ?? 0) + 1;
@@ -244,7 +244,7 @@ class SelectionPicker
                 }
                 continue;
             }
-            if (in_array($region, self::HOME_REGIONS, true)) {
+            if (in_array($region, self::HOME_REGIONS, true) || $region === self::LONDON_HOME) {
                 $events[] = $dayItems;
                 $tripEvent = $lastAwayDay = null;
                 $placelessSinceHome = [];
@@ -332,9 +332,22 @@ class SelectionPicker
     }
 
     /** "Disney Springs, Lake Buena Vista, Florida, United States" -> "florida, united states". */
-    private static function regionOf(?string $place): ?string
+    /**
+     * We lived in London from August 2014 to the end of 2017: there and then, London is home
+     * (the rest of England is still a trip, and London after 2017 is a trip too).
+     */
+    private const LONDON_HOME = 'london (home)';
+    private const LONDON_YEARS = ['2014-08-01', '2017-12-31'];
+    private const GREATER_LONDON = ['london', 'richmond', 'twickenham', 'hounslow', 'croydon', 'kingston upon thames'];
+
+    private static function regionOf(?string $place, ?string $day = null): ?string
     {
         $parts = array_values(array_filter(array_map('trim', explode(',', (string) $place))));
+        if ($day !== null && $day >= self::LONDON_YEARS[0] && $day <= self::LONDON_YEARS[1] && count($parts) >= 3
+            && strtolower(implode(', ', array_slice($parts, -2))) === 'england, united kingdom'
+            && in_array(strtolower($parts[count($parts) - 3]), self::GREATER_LONDON, true)) {
+            return self::LONDON_HOME;
+        }
         return count($parts) >= 2 ? strtolower(implode(', ', array_slice($parts, -2))) : null;
     }
 

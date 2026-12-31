@@ -29,8 +29,9 @@ class SelectionManagement
             WHERE d.source = 'upload' AND d.kind = 'video' AND d.year = m.year AND d.taken_at = m.taken_at
               AND ABS(COALESCE(d.duration_seconds, 0) - COALESCE(m.duration_seconds, 0)) < 1))";
 
-    /** SQL (on alias m): 1 when every family member is tagged. Family items with everyone go first. */
-    private const HAS_EVERYONE_SQL = '((SELECT COUNT(*) FROM media_people mp WHERE mp.media_id = m.id) = (SELECT COUNT(*) FROM people))';
+    /** SQL (on alias m): 1 when every family member of that year (born by then) is tagged. Family items with everyone go first. */
+    private const HAS_EVERYONE_SQL = '((SELECT COUNT(*) FROM media_people mp WHERE mp.media_id = m.id)
+        >= (SELECT COUNT(*) FROM people p WHERE p.first_year IS NULL OR p.first_year <= m.year))';
 
     private const MEDIA_COLUMNS_SQL =
         "m.id, m.photos_uuid, m.year, m.kind, m.taken_at, m.width, m.height, m.duration_seconds, m.place, m.original_key, m.site_title, m.play_start, m.play_end,
@@ -45,15 +46,17 @@ class SelectionManagement
 
     /**
      * The sections of a year, in menu order: Family, the people, then that year's tags.
-     * Without a year: Family and the people only.
+     * Without a year: Family and the people only. A person's section starts in their first year.
      */
     public function listCategories(?int $year = null): array
     {
         $statement = $this->pdo->prepare(
-            'SELECT id, slug, name, person_id, type, year, rule_json FROM categories
-             WHERE year IS NULL OR year = ? ORDER BY sort_order, id'
+            'SELECT c.id, c.slug, c.name, c.person_id, c.type, c.year, c.rule_json FROM categories c
+             LEFT JOIN people p ON p.id = c.person_id
+             WHERE (c.year IS NULL OR c.year = ?) AND (? IS NULL OR p.first_year IS NULL OR p.first_year <= ?)
+             ORDER BY c.sort_order, c.id'
         );
-        $statement->execute([$year ?? 0]);
+        $statement->execute([$year ?? 0, $year, $year]);
         return $statement->fetchAll();
     }
 

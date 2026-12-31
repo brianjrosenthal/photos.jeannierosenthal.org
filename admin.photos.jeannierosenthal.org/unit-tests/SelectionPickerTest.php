@@ -232,4 +232,24 @@ class SelectionPickerTest
         ]);
         assert_same([1, 5, 2, 3, 4], $ordered);
     }
+
+    public function testLondonIsHomeFromAugust2014Through2017(): void
+    {
+        $london = 'Hampstead Heath, London, England, United Kingdom';
+        // 2016: two London days are two events (home); two Oxford days are one trip.
+        $ordered = SelectionPicker::orderForVariety([
+            $this->placed(1, '2016-05-01 10:00:00', 0.9, $london),
+            $this->placed(2, '2016-05-02 10:00:00', 0.8, $london),
+            $this->placed(3, '2016-06-01 10:00:00', 0.7, 'Oxford, England, United Kingdom'),
+            $this->placed(4, '2016-06-02 10:00:00', 0.6, 'Oxford, England, United Kingdom'),
+        ]);
+        assert_same([1, 2, 3, 4], $ordered);
+        // 2018: London days are a trip again.
+        $ordered = SelectionPicker::orderForVariety([
+            $this->placed(1, '2018-07-01 10:00:00', 0.9, $london),
+            $this->placed(2, '2018-07-02 10:00:00', 0.8, $london),
+            $this->placed(3, '2018-09-01 10:00:00', 0.7, 'Scarsdale, New York Metropolitan Area, United States'),
+        ]);
+        assert_same([1, 3, 2], $ordered);
+    }
 }
