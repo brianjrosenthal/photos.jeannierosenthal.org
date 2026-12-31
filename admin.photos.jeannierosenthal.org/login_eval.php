@@ -27,8 +27,13 @@ try {
 
 session_regenerate_id(true);
 unset($_SESSION['login_email'], $_SESSION['csrf_token']);
-$_SESSION['user_id'] = $ctx->userId;
-$_SESSION['user_name'] = $ctx->displayName;
-$_SESSION['is_admin'] = $ctx->isAdmin;
-$_SESSION['is_super_login'] = $ctx->isSuperLogin;
+log_in_session($ctx);
+// Stay logged in until logging out, unless this is a public computer (then the login
+// ends when the browser closes). A super login is never remembered.
+if (empty($_POST['public_computer']) && !$ctx->isSuperLogin) {
+    set_remember_cookie(AppServices::rememberedLogin()->remember((int) $ctx->userId));
+} elseif (isset($_COOKIE[RememberedLogin::COOKIE_NAME])) {
+    AppServices::rememberedLogin()->forget((string) $_COOKIE[RememberedLogin::COOKIE_NAME]);
+    set_remember_cookie(null);
+}
 redirect_to('/selections/index.php');

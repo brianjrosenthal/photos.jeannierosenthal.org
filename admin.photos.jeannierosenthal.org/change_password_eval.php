@@ -25,6 +25,8 @@ try {
     redirect_to('/change_password.php');
 }
 
+// Other browsers that stayed logged in must log in with the new password.
+AppServices::rememberedLogin()->forgetAllOtherBrowsers((int) $ctx->userId, $_COOKIE[RememberedLogin::COOKIE_NAME] ?? null);
 session_regenerate_id(true);
 set_flash_message('notice', 'Your password has been changed.');
 redirect_to('/selections/index.php');

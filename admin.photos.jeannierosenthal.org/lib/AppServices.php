@@ -24,6 +24,11 @@ class AppServices
         return new UserManagement(Database::getConnection(), self::activityLog());
     }
 
+    public static function rememberedLogin(): RememberedLogin
+    {
+        return new RememberedLogin(Database::getConnection(), self::activityLog());
+    }
+
     /** The R2 bucket when it is configured, otherwise the local media folder (development). */
     public static function mediaStorage(): MediaStorage
     {

@@ -10,3 +10,4 @@ __pycache__/
 cache/
 admin.photos.jeannierosenthal.org/media
 www/src/data/site-data.json
+photos_admin_sessions/

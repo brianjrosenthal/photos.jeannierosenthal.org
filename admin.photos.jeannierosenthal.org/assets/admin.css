@@ -28,6 +28,8 @@ button.link-button { border: 0; background: none; color: var(--accent); padding:
 .login-form { max-width: 340px; margin: 60px auto; padding: 24px; background: #fff; border: 1px solid var(--line); border-radius: 8px; display: grid; gap: 14px; }
 .login-form label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
 .login-form input { font: inherit; padding: 8px 10px; border: 1px solid #c9ccd1; border-radius: 6px; }
+.login-form label.checkbox { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; }
+.login-form label.checkbox input { margin-top: 2px; padding: 0; }
 
 .selection-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 24px; margin-bottom: 18px; }
 .year-tabs, .category-tabs { display: flex; flex-wrap: wrap; gap: 4px; }

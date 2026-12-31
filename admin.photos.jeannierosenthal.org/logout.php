@@ -8,6 +8,10 @@ if (Csrf::isValidRequest()) {
     if ($ctx !== null) {
         AppServices::activityLog()->record($ctx, 'logout', 'user', $ctx->userId);
     }
+    if (isset($_COOKIE[RememberedLogin::COOKIE_NAME])) {
+        AppServices::rememberedLogin()->forget((string) $_COOKIE[RememberedLogin::COOKIE_NAME]);
+        set_remember_cookie(null);
+    }
     $_SESSION = [];
     session_destroy();
 }

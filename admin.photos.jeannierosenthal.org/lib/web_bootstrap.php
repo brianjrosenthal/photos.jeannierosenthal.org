@@ -4,13 +4,72 @@ declare(strict_types=1);
 // Loaded by every web page: autoloading, session, and small page helpers.
 require __DIR__ . '/bootstrap.php';
 
+// Sessions live in the admin's own folder for 30 days of inactivity. PHP's shared
+// folder is emptied of sessions idle for 24 minutes by the system's session cleaner.
+const SESSION_LIFETIME_SECONDS = 30 * 86400;
+$sessionDirectory = (string) Config::get('session_dir', dirname(__DIR__, 2) . '/photos_admin_sessions');
+if (is_dir($sessionDirectory) || @mkdir($sessionDirectory, 0700, true)) {
+    session_save_path($sessionDirectory);
+    ini_set('session.gc_maxlifetime', (string) SESSION_LIFETIME_SECONDS);
+    ini_set('session.gc_probability', '1');
+    ini_set('session.gc_divisor', '100');
+}
 session_set_cookie_params([
     'httponly' => true,
     'samesite' => 'Lax',
-    'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
+    'secure' => is_https_request(),
 ]);
 session_name('photos_admin');
 session_start();
+
+// A browser that chose to stay logged in comes back logged in when its session is gone.
+if (empty($_SESSION['user_id']) && isset($_COOKIE[RememberedLogin::COOKIE_NAME])) {
+    $remembered = null;
+    try {
+        $remembered = AppServices::rememberedLogin()->logInFromCookie((string) $_COOKIE[RememberedLogin::COOKIE_NAME]);
+    } catch (Throwable $error) {
+        error_log('remembered login failed: ' . $error->getMessage());
+    }
+    if ($remembered === null) {
+        set_remember_cookie(null);
+    } else {
+        [$rememberedCtx, $cookieValue] = $remembered;
+        session_regenerate_id(true);
+        log_in_session($rememberedCtx);
+        set_remember_cookie($cookieValue);
+    }
+}
+
+function is_https_request(): bool
+{
+    return !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
+}
+
+/** Stores the logged-in user in the session. */
+function log_in_session(UserContext $ctx): void
+{
+    $_SESSION['user_id'] = $ctx->userId;
+    $_SESSION['user_name'] = $ctx->displayName;
+    $_SESSION['is_admin'] = $ctx->isAdmin;
+    $_SESSION['is_super_login'] = $ctx->isSuperLogin;
+}
+
+/** Sets the stay-logged-in cookie, or deletes it when $value is null. */
+function set_remember_cookie(?string $value): void
+{
+    setcookie(RememberedLogin::COOKIE_NAME, (string) $value, [
+        'expires' => $value === null ? time() - 3600 : time() + RememberedLogin::LIFETIME_DAYS * 86400,
+        'path' => '/',
+        'httponly' => true,
+        'samesite' => 'Lax',
+        'secure' => is_https_request(),
+    ]);
+    if ($value === null) {
+        unset($_COOKIE[RememberedLogin::COOKIE_NAME]);
+    } else {
+        $_COOKIE[RememberedLogin::COOKIE_NAME] = $value;
+    }
+}
 
 function h(?string $text): string
 {
