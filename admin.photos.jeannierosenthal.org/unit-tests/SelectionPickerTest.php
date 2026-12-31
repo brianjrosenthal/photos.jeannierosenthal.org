@@ -233,6 +233,18 @@ class SelectionPickerTest
         assert_same([1, 5, 2, 3, 4], $ordered);
     }
 
+    public function testTheBayAreaIsHomeUntilAugust2014ButTahoeIsATrip(): void
+    {
+        $ordered = SelectionPicker::orderForVariety([
+            $this->placed(1, '2013-08-01 10:00:00', 0.9, 'South Lake Tahoe, California, United States'),
+            $this->placed(2, '2013-08-02 10:00:00', 0.8, 'South Lake Tahoe, California, United States'),
+            $this->placed(3, '2013-05-01 10:00:00', 0.7, 'Rengstorff Park, Mountain View, California, United States'),
+            $this->placed(4, '2013-05-02 10:00:00', 0.6, 'Palo Alto, California, United States'),
+        ]);
+        // Tahoe is one trip (its second day waits); the two days at home are two events.
+        assert_same([1, 3, 4, 2], $ordered);
+    }
+
     public function testLondonIsHomeFromAugust2014Through2017(): void
     {
         $london = 'Hampstead Heath, London, England, United Kingdom';
