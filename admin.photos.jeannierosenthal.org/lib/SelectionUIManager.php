@@ -123,6 +123,9 @@ class SelectionUIManager
         if ($rule['places']) {
             $parts[] = 'taken at ' . implode(', ', $rule['places']);
         }
+        if ($rule['uuids']) {
+            $parts[] = count($rule['uuids']) . ' chosen photos';
+        }
         return $parts ? implode('; ', $parts) : 'no rule';
     }
 

@@ -6,14 +6,16 @@ declare(strict_types=1);
  * Stored as JSON on the category:
  *   {"dates": [["2026-03-20", "2026-04-03"], ...],   taken on any of these days (inclusive, local time)
  *    "filenames": ["cello", ...],                    or the original file name contains one of these words
- *    "places": ["Brant Lake", ...]}                  or the place name contains one of these
+ *    "places": ["Brant Lake", ...],                  or the place name contains one of these
+ *    "uuids": ["0073FECD-...", ...]}                 or it is one of these Photos items (e.g. the
+ *                                                    photos of grandparents, who are not in people)
  * An item matches when it meets any one condition. Anything can still be added
  * or removed by hand in the admin.
  */
 class TagRule
 {
     /**
-     * @return array{dates: array<array{0:string,1:string}>, filenames: string[], places: string[]}
+     * @return array{dates: array<array{0:string,1:string}>, filenames: string[], places: string[], uuids: string[]}
      * @throws InvalidArgumentException
      */
     public static function parse(?string $json): array
@@ -31,7 +33,8 @@ class TagRule
         }
         $filenames = array_values(array_filter(array_map(fn ($w) => strtolower(trim((string) $w)), (array) ($rule['filenames'] ?? []))));
         $places = array_values(array_filter(array_map(fn ($w) => strtolower(trim((string) $w)), (array) ($rule['places'] ?? []))));
-        return ['dates' => $dates, 'filenames' => $filenames, 'places' => $places];
+        $uuids = array_values(array_filter(array_map(fn ($u) => strtoupper(trim((string) $u)), (array) ($rule['uuids'] ?? []))));
+        return ['dates' => $dates, 'filenames' => $filenames, 'places' => $places, 'uuids' => $uuids];
     }
 
     /**
@@ -54,12 +57,23 @@ class TagRule
             $parameters["{$prefix}_place_$index"] = '%' . addcslashes($place, '%_\\') . '%';
             $conditions[] = "LOWER(COALESCE(m.place, '')) LIKE :{$prefix}_place_$index";
         }
+        if ($rule['uuids'] ?? []) {
+            $placeholders = [];
+            foreach ($rule['uuids'] as $index => $uuid) {
+                $parameters["{$prefix}_uuid_$index"] = $uuid;
+                $placeholders[] = ":{$prefix}_uuid_$index";
+            }
+            $conditions[] = 'm.photos_uuid IN (' . implode(', ', $placeholders) . ')';
+        }
         return $conditions ? '(' . implode(' OR ', $conditions) . ')' : '0 = 1';
     }
 
     /** Whether one item matches (same logic as toSql, for tests and tools). */
-    public static function matches(array $rule, string $takenAt, string $originalFilename, string $place = ''): bool
+    public static function matches(array $rule, string $takenAt, string $originalFilename, string $place = '', string $uuid = ''): bool
     {
+        if ($uuid !== '' && in_array(strtoupper($uuid), $rule['uuids'] ?? [], true)) {
+            return true;
+        }
         foreach ($rule['places'] ?? [] as $word) {
             if (str_contains(strtolower($place), $word)) {
                 return true;

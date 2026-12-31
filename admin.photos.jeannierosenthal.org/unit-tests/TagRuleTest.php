@@ -51,4 +51,14 @@ class TagRuleTest
         assert_same(true, str_contains(TagRule::toSql($rule, $parameters), 'm.place'));
         assert_same('%highland park, illinois%', $parameters['tag_place_0']);
     }
+
+    public function testMatchesListedPhotosItems(): void
+    {
+        $rule = TagRule::parse('{"uuids": ["abc-1"]}');
+        assert_same(true, TagRule::matches($rule, '2010-05-01 10:00:00', 'IMG_1.JPG', '', 'ABC-1'));
+        assert_same(false, TagRule::matches($rule, '2010-05-01 10:00:00', 'IMG_1.JPG', '', 'ABC-2'));
+        $parameters = [];
+        assert_same('(m.photos_uuid IN (:tag_uuid_0))', TagRule::toSql($rule, $parameters));
+        assert_same(['tag_uuid_0' => 'ABC-1'], $parameters);
+    }
 }
