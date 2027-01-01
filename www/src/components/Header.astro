@@ -8,7 +8,7 @@
  * are in the HTML; the phone menu lists every one of them (see global.css).
  */
 import { siteConfig } from '../data/siteConfig';
-import { years, menuYears, previousYears, sectionsFor, yearUrl, yearLabel, categoryUrl } from '../data/siteData';
+import { years, menuYears, previousYears, sectionsFor, yearUrl, yearLabel, categoryUrl, yearsFor, personUrl, people } from '../data/siteData';
 
 interface Props {
   /** The year being shown (marks the menu entry and scopes the filter). */
@@ -17,12 +17,15 @@ interface Props {
   category?: string;
   /** Mark "Previous" as current. */
   previous?: boolean;
+  /** A person's page (/people/charlie/2019/): the filter lists that person's years instead of the year's sections. */
+  person?: string;
 }
 
-const { year, category, previous = false } = Astro.props;
+const { year, category, previous = false, person } = Astro.props;
+const personName = person === undefined ? undefined : people.find((p) => p.slug === person)?.name ?? person;
 
 // On an older year: that year and the ones next to it. -1 on a recent year.
-const at = year === undefined || menuYears.includes(year) ? -1 : years.indexOf(year);
+const at = year === undefined || person !== undefined || menuYears.includes(year) ? -1 : years.indexOf(year);
 const isShown = (i: number) => i < menuYears.length || (at >= 0 && Math.abs(i - at) <= 1);
 // A gap of a single year is shown as that year: "…" would take the same room.
 const shown = years.map((_, i) => isShown(i) || (at >= 0 && isShown(i - 1) && i + 1 < years.length && isShown(i + 1)));
@@ -43,7 +46,7 @@ const entries = years.map((y, i) => ({
         <>
           {e.gap && <li class="nav-gap" aria-hidden="true">…</li>}
           <li class={e.shown ? undefined : 'nav-more'}>
-            <a href={yearUrl(e.year)} aria-current={e.year === year ? 'page' : undefined}>{yearLabel(e.year)}</a>
+            <a href={yearUrl(e.year)} aria-current={e.year === year && person === undefined ? 'page' : undefined}>{yearLabel(e.year)}</a>
           </li>
         </>
       ))}
@@ -54,7 +57,18 @@ const entries = years.map((y, i) => ({
   </nav>
 </header>
 
-{year !== undefined && category !== undefined && (
+{person !== undefined && (
+  <nav class="filter filter-person" aria-label={`${personName} by year`}>
+    <ul>
+      <li class="filter-label">{personName}</li>
+      {yearsFor(person).map((y) => (
+        <li><a href={personUrl(person, y)} aria-current={y === year ? 'page' : undefined}>{yearLabel(y)}</a></li>
+      ))}
+    </ul>
+  </nav>
+)}
+
+{person === undefined && year !== undefined && category !== undefined && (
   <nav class="filter" aria-label={`Sections of ${year === undefined ? '' : yearLabel(year)}`}>
     <ul>
       {sectionsFor(year).map((c) => (

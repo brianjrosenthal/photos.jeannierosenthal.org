@@ -11,16 +11,21 @@ interface Props {
   category?: string;
   /** Override the <title> (the homepage uses the bare site name). */
   title?: string;
+  /** Shown as that person's page (/people/charlie/2019/): the filter lists their years. */
+  byPerson?: boolean;
 }
 
-const { year, category = FAMILY, title } = Astro.props;
+const { year, category = FAMILY, title, byPerson = false } = Astro.props;
 const slides = slidesFor(year, category);
 const pageTitle = title
-  ?? [year === undefined ? undefined : yearLabel(year), category === FAMILY ? undefined : categoryName(category, year), siteConfig.siteName].filter(Boolean).join(' · ');
+  ?? (byPerson
+    ? [categoryName(category, year), year === undefined ? undefined : yearLabel(year), siteConfig.siteName]
+    : [year === undefined ? undefined : yearLabel(year), category === FAMILY ? undefined : categoryName(category, year), siteConfig.siteName]
+  ).filter(Boolean).join(' · ');
 ---
 
 <BaseLayout title={pageTitle}>
-  <Header year={year} category={year === undefined ? undefined : category} />
+  <Header year={year} category={year === undefined ? undefined : category} person={byPerson ? category : undefined} previous={byPerson} />
   {slides.length > 0
     ? <Slideshow slides={slides} />
     : (

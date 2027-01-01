@@ -186,6 +186,18 @@ a {
   border-bottom-color: currentColor;
 }
 
+/* On a person's page (/people/charlie/2019/) the bar starts with their name, then their years. */
+.filter-label {
+  padding: 7px 0 5px;
+  font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  line-height: 1.3;
+  text-shadow: var(--glow);
+}
+
 /* ======================================================
    FULL-BLEED SLIDESHOW
    ====================================================== */
@@ -470,6 +482,8 @@ img.media:not([src]) { visibility: hidden; }
   margin: 0 0 2rem;
   color: rgba(255, 255, 255, 0.6);
 }
+
+.section-title-next { margin-top: 3.5rem; }
 
 .year-list ul {
   list-style: none;

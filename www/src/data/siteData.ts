@@ -204,3 +204,14 @@ export function slidesFor(year: number | undefined, category: string = FAMILY): 
   const items = yearData.find((y) => y.year === year)?.categories?.[category] ?? [];
   return toSlides(items);
 }
+
+/** /people/charlie/ (their newest year) or /people/charlie/2019/. */
+export const personUrl = (slug: string, year?: number) => (year === undefined ? `/people/${slug}/` : `/people/${slug}/${year}/`);
+
+/** The years, newest first, in which this person's section has something in it. */
+export function yearsFor(slug: string): number[] {
+  return years.filter((year) => sectionsFor(year).some((s) => s.slug === slug) && slidesFor(year, slug).length > 0);
+}
+
+/** The people listed under "By person": everyone with a section in at least one year. */
+export const peopleWithPages: Person[] = people.filter((p) => yearsFor(p.slug).length > 0);

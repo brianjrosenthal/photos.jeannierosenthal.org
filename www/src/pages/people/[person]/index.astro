@@ -1,0 +1,13 @@
+---
+// /people/charlie/ = Charlie's newest year; the bar under the header lists the rest of their years.
+import YearPage from '../../../components/YearPage.astro';
+import { peopleWithPages, yearsFor } from '../../../data/siteData';
+
+export function getStaticPaths() {
+  return peopleWithPages.map((p) => ({ params: { person: p.slug }, props: { person: p.slug, year: yearsFor(p.slug)[0] } }));
+}
+
+const { person, year } = Astro.props;
+---
+
+<YearPage year={year} category={person} byPerson />

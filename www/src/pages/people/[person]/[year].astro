@@ -1,0 +1,15 @@
+---
+// /people/charlie/2019/ = Charlie's 2019 section, reached from his page (the bar lists his years).
+import YearPage from '../../../components/YearPage.astro';
+import { peopleWithPages, yearsFor } from '../../../data/siteData';
+
+export function getStaticPaths() {
+  return peopleWithPages.flatMap((p) =>
+    yearsFor(p.slug).map((year) => ({ params: { person: p.slug, year: String(year) }, props: { person: p.slug, year } })),
+  );
+}
+
+const { person, year } = Astro.props;
+---
+
+<YearPage year={year} category={person} byPerson />

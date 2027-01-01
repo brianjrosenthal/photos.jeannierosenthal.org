@@ -3,7 +3,7 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import Header from '../components/Header.astro';
 import { siteConfig } from '../data/siteConfig';
-import { previousYears, yearUrl, yearLabel } from '../data/siteData';
+import { previousYears, yearUrl, yearLabel, peopleWithPages, personUrl } from '../data/siteData';
 ---
 
 <BaseLayout title={`Previous years · ${siteConfig.siteName}`} bodyClass="page-list">
@@ -17,5 +17,13 @@ import { previousYears, yearUrl, yearLabel } from '../data/siteData';
         </ul>
       )
       : <p class="year-list-empty">No earlier years yet.</p>}
+    {peopleWithPages.length > 0 && (
+      <>
+        <h2 class="section-title section-title-next">By person</h2>
+        <ul>
+          {peopleWithPages.map((p) => <li><a href={personUrl(p.slug)}>{p.name}</a></li>)}
+        </ul>
+      </>
+    )}
   </main>
 </BaseLayout>
