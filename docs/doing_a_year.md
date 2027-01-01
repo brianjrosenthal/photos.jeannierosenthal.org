@@ -170,6 +170,8 @@ tools/.venv/bin/python -u tools/upload_media.py <year>     # to R2; skips files 
 
 - **Order:** run `build_media` after the photos are downloaded and the videos added. It skips the uuids listed in `added.json`.
 - **Uploads:** they are slow for the big originals and fast for everything else. Re-run until `--dry-run` says 0 files left to upload.
+- **Names:** the manifest also carries `names`: everyone else Photos names in a photo (grandparents, friends). `import_manifest` adds them to `media_names` and never removes a name already there. They feed the person pages under "By person" on /previous/ (anyone in at least `byPersonMinimum` photos on the site, in `www/src/data/siteConfig.ts`). Photos spelled differently from the rest of the site are fixed in `NAME_ALIASES` in `build_media.py` (Lucy Saks → Lucy-Jane Saks).
+- **Names for photos already on the site:** after tagging more people in Photos, write `{"<uuid>": ["Name", ...]}` for the site's photos and run `php cli/add_other_names.php <file>`. It only adds, so it is safe to run again.
 
 ## 5. Tags
 
