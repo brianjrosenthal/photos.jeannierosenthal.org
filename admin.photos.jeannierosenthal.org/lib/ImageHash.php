@@ -10,7 +10,7 @@ declare(strict_types=1);
 class ImageHash
 {
     /** Hashes this many bits apart or fewer are treated as the same picture. */
-    public const NEAR_DUPLICATE_DISTANCE = 10;
+    public const NEAR_DUPLICATE_DISTANCE = 5;
 
     public static function ofImage(GdImage $image): string
     {

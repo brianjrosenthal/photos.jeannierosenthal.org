@@ -31,7 +31,7 @@ class SelectionUIManager
             'tag' => 'that match the ' . $category['name'] . ' rule (' . self::describeTagRule($category) . ')',
             default => 'with ' . $category['name'],
         };
-        $duplicates = self::findNearDuplicates($candidates, $this->selections->listSelectedImageHashes($year), (int) $category['id']);
+        $duplicates = self::findNearDuplicates($candidates, $this->selections->listSelectedImageHashes($year), (int) $category['id'], $this->selections->listTwins($year));
         $poolUrl = fn (string $p) => '/selections/index.php?' . http_build_query(['year' => $year, 'category' => $category['slug'], 'pool' => $p]);
 
         ob_start(); ?>
@@ -87,8 +87,9 @@ class SelectionUIManager
      * For each candidate that looks like an item already selected this year:
      * media id => "Same photo as #3" / "Near-duplicate of #3" (this section) or
      * "… of one in Family" (another section). Matches in this section come first.
+     * $twins (media id => ids) are other shots of the same moment, which the image hash does not catch.
      */
-    public static function findNearDuplicates(array $candidates, array $selectedHashes, int $categoryId): array
+    public static function findNearDuplicates(array $candidates, array $selectedHashes, int $categoryId, array $twins = []): array
     {
         $here = $elsewhere = [];
         foreach ($selectedHashes as $row) {
@@ -103,8 +104,16 @@ class SelectionUIManager
             $id = (int) $media['id'];
             // The very same item selected in another section is not a duplicate.
             $hashesOf = fn (array $group) => array_map(fn ($item) => $item['id'] === $id ? null : $item['hash'], $group);
-            $match = ImageHash::nearestDuplicate($media['image_hash'] ?? null, $hashesOf($here))
-                ?? ImageHash::nearestDuplicate($media['image_hash'] ?? null, $hashesOf($elsewhere));
+            $match = null;
+            foreach ([$here, $elsewhere] as $group) {
+                $match ??= ImageHash::nearestDuplicate($media['image_hash'] ?? null, $hashesOf($group));
+                foreach ($match === null ? $group : [] as $name => $item) {
+                    if (in_array($item['id'], $twins[$id] ?? [], true)) {
+                        $match = [$name, ImageHash::NEAR_DUPLICATE_DISTANCE];
+                        break;
+                    }
+                }
+            }
             if ($match !== null) {
                 [$what, $distance] = $match;
                 $what = preg_replace('/^(one in .*) #\d+$/', '$1', (string) $what);

@@ -56,6 +56,14 @@ Then import the manifest on the server (step 7). Re-importing updates existing r
 
 `upload_media.py` needs `R2_BUCKET=<bucket name>` added to `.env`.
 
+### Near-duplicate photos
+
+After importing new media, run `tools/find_twins.py` (the commands are at the top of the file). It fills the
+`media_twins` table, which the admin uses to label candidates ("Near-duplicate of #4") and the public site uses
+for "3 similar photos" (`lib/SimilarPhotos.php`): shots of a selected photo that are not selected in that
+section, at most 12. A photo that someone removed from a section in the admin is never shown as similar, so to
+hide one: add it to a section, then remove it.
+
 ### Photos that are only in iCloud
 
 Favorites whose originals are not on the Mac ("Optimize Mac Storage") have to be downloaded through Photos. Run the export **from Terminal.app** with the `photokit` mode and allow access to Photos when macOS asks; VS Code cannot be given that permission. The `applescript` mode is unreliable: it restarted Photos repeatedly and saved the movie half of Live Photos under the photo's name.

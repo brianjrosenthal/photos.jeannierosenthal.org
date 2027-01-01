@@ -88,17 +88,48 @@ class SelectionManagement
         return array_map('intval', $statement->fetchAll(PDO::FETCH_KEY_PAIR));
     }
 
-    /** Every selected item of the year that has an image hash: media_id, image_hash, category_id, category_name, position. */
+    /** Every selected item of the year: media_id, image_hash, category_id, category_name, position. */
     public function listSelectedImageHashes(int $year): array
     {
         $statement = $this->pdo->prepare(
             'SELECT s.media_id, m.image_hash, s.category_id, c.name AS category_name, s.position
              FROM selections s JOIN media m ON m.id = s.media_id JOIN categories c ON c.id = s.category_id
-             WHERE s.year = ? AND m.image_hash IS NOT NULL
+             WHERE s.year = ?
              ORDER BY c.sort_order, s.position'
         );
         $statement->execute([$year]);
         return $statement->fetchAll();
+    }
+
+    /** Near-duplicate shots of the year (tools/find_twins.py): media id => the ids of its twins. */
+    public function listTwins(int $year): array
+    {
+        $statement = $this->pdo->prepare('SELECT t.media_id, t.twin_id FROM media_twins t JOIN media m ON m.id = t.media_id WHERE m.year = ?');
+        $statement->execute([$year]);
+        $twins = [];
+        foreach ($statement->fetchAll() as $row) {
+            $twins[(int) $row['media_id']][] = (int) $row['twin_id'];
+        }
+        return $twins;
+    }
+
+    /**
+     * Photos of the year that the public site may show as "similar photos": those with a near-duplicate,
+     * except any that someone took out of a section in the admin and that is in no section now.
+     *
+     * @return array<int,array> media id => media
+     */
+    private function listShowableTwins(int $year): array
+    {
+        $statement = $this->pdo->prepare(
+            'SELECT ' . self::MEDIA_COLUMNS_SQL . " FROM media m
+             WHERE m.year = ? AND m.kind = 'photo' AND EXISTS (SELECT 1 FROM media_twins t WHERE t.media_id = m.id)
+               AND (EXISTS (SELECT 1 FROM selections s WHERE s.media_id = m.id)
+                    OR m.id NOT IN (SELECT a.entity_id FROM activity_log a
+                                    WHERE a.action = 'selection.remove' AND a.user_id IS NOT NULL AND a.entity_id IS NOT NULL))"
+        );
+        $statement->execute([$year]);
+        return array_column($statement->fetchAll(), null, 'id');
     }
 
     /** Selected media for a year + category, in display order. */
@@ -382,14 +413,28 @@ class SelectionManagement
         $years = array_map('intval', $this->pdo->query('SELECT DISTINCT year FROM selections ORDER BY year DESC')->fetchAll(PDO::FETCH_COLUMN));
         $yearEntries = [];
         foreach ($years as $year) {
+            $twins = $this->listTwins($year);
+            $showableTwins = $this->listShowableTwins($year);
+            $familyIds = [];
             $byCategory = [];
             $sections = [];
             foreach ($this->listCategories($year) as $category) {
                 $personSlug = $category['type'] === 'person' ? $category['slug'] : null;
-                $items = array_map(
-                    fn (array $media) => self::toPublicMediaItem($media, $personSlug),
-                    $this->listSelectedMedia($year, (int) $category['id'])
-                );
+                $selected = $this->listSelectedMedia($year, (int) $category['id']);
+                if ($category['type'] === 'family') {
+                    $familyIds = array_fill_keys(array_column($selected, 'id'), true);
+                }
+                // What is in Family is not repeated in a person's section, not even as a similar photo.
+                $others = $personSlug === null ? $showableTwins : array_diff_key($showableTwins, $familyIds);
+                $similar = SimilarPhotos::group($selected, $others, $twins);
+                $items = [];
+                foreach ($selected as $media) {
+                    $item = self::toPublicMediaItem($media, $personSlug);
+                    foreach ($similar[(int) $media['id']] ?? [] as $twinId) {
+                        $item['similar'][] = self::toPublicMediaItem($showableTwins[$twinId], $personSlug);
+                    }
+                    $items[] = $item;
+                }
                 $byCategory[$category['slug']] = $items;
                 // The menu lists only sections that have something in them (Family always).
                 if ($items || $category['type'] === 'family') {

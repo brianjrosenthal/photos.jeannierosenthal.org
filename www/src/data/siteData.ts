@@ -64,6 +64,8 @@ export interface MediaItem {
   keep?: number[];
   /** Positioning set by hand in the admin; wins over `focus` and the site defaults. */
   display?: { wide?: FitRule; narrow?: FitRule };
+  /** Photos only: near-duplicate shots that were not selected, in the order they were taken. */
+  similar?: MediaItem[];
 }
 
 /** One entry of a year's menu: Family, a person or a tag (India, Cruise, ...). */
@@ -103,6 +105,8 @@ export interface Slide {
   end?: number;
   wide: FitRule;
   narrow: FitRule;
+  /** Photos only: near-duplicate shots to look through from this slide. */
+  similar: Slide[];
 }
 
 const data = raw as unknown as SiteData;
@@ -189,11 +193,14 @@ function toSlide(item: MediaItem): Slide | undefined {
     end: type === 'video' && Number(item.end) > 0 ? Number(item.end) : undefined,
     wide: item.display?.wide ?? centeredOn(siteConfig.display.wide[orientation], item.focus, item.keep),
     narrow: item.display?.narrow ?? centeredOn(siteConfig.display.narrow[orientation], item.focus, item.keep),
+    similar: type === 'image' ? toSlides(item.similar ?? []) : [],
   };
 }
+
+const toSlides = (items: MediaItem[]) => items.map(toSlide).filter((s): s is Slide => Boolean(s));
 
 /** Slides of one category of one year, in display order. Empty when there are none. */
 export function slidesFor(year: number | undefined, category: string = FAMILY): Slide[] {
   const items = yearData.find((y) => y.year === year)?.categories?.[category] ?? [];
-  return items.map(toSlide).filter((s): s is Slide => Boolean(s));
+  return toSlides(items);
 }

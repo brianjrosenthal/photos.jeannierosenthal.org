@@ -14,6 +14,9 @@
  *   pause/play, shown for videos.
  * - Prev/next arrows, keyboard arrows, swipe, hold-to-pause on photos.
  * - Bottom left: the photo's month and a "3 / 27" counter.
+ * - Above that, "3 similar photos  1 2 3" when a photo has near-duplicate shots: a number (or the
+ *   up/down keys) shows that shot in the same slide, and the show waits until the visitor goes
+ *   back to the main photo or on to the next slide.
  */
 import type { Slide } from '../data/siteData';
 import { siteConfig } from '../data/siteConfig';
@@ -25,6 +28,11 @@ interface Props {
 const { slides } = Astro.props;
 const first = slides[0];
 const hasVideo = slides.some((s) => s.type === 'video');
+const hasSimilar = slides.some((s) => s.similar.length);
+/** What the script needs to swap a similar photo into its slide. */
+const similarData = (slide: Slide) => slide.similar.length ? JSON.stringify(slide.similar.map((s) => ({
+  src: s.src, download: s.download ?? '', caption: s.caption, width: s.width, height: s.height, fit: { wide: s.wide, narrow: s.narrow },
+}))) : undefined;
 const counter = (i: number) => (slides.length > 1 ? `${i + 1} / ${slides.length}` : '');
 
 // Viewport-dependent rules live here (not in global.css) so siteConfig is the
@@ -58,6 +66,7 @@ const inlineCss = `
         data-end={slide.end ?? ''}
         data-width={slide.width || ''}
         data-height={slide.height || ''}
+        data-similar={similarData(slide)}
         data-fit={JSON.stringify({ wide: slide.wide, narrow: slide.narrow })}
         style={`background-color: ${siteConfig.backgroundColor};`}
       >
@@ -92,6 +101,12 @@ const inlineCss = `
     ))}
 
     <div class="slide-title" id="slide-title" aria-live="off">
+      {hasSimilar && (
+        <div class="slide-similar" id="slide-similar" role="group" aria-label="Similar photos" hidden={!first.similar.length}>
+          <button type="button" class="similar-label" id="similar-label"></button>
+          <span class="similar-numbers" id="similar-numbers"></span>
+        </div>
+      )}
       <span class="slide-title-text">{first.caption}</span>
       <span class="slide-title-count">{counter(0)}</span>
       <a class="slide-download" id="slide-download" href={first.download || '#'} download hidden={!first.download}
@@ -149,9 +164,12 @@ const inlineCss = `
     const titleText = titleEl?.querySelector('.slide-title-text') as HTMLElement | null;
     const titleCount = titleEl?.querySelector('.slide-title-count') as HTMLElement | null;
     const downloadLink = document.getElementById('slide-download') as HTMLAnchorElement | null;
-    // The link sits on top of the stage: keep its taps from pausing or swiping the slideshow.
-    ['click', 'pointerdown', 'touchstart', 'mousedown'].forEach((type) =>
-      downloadLink?.addEventListener(type, (e) => e.stopPropagation()));
+    const similarBox = document.getElementById('slide-similar') as HTMLElement | null;
+    const similarLabel = document.getElementById('similar-label') as HTMLButtonElement | null;
+    const similarNumbers = document.getElementById('similar-numbers') as HTMLElement | null;
+    // These sit on top of the stage: keep their taps from pausing or swiping the slideshow.
+    [downloadLink, similarBox].forEach((control) => ['click', 'pointerdown', 'touchstart', 'mousedown'].forEach((type) =>
+      control?.addEventListener(type, (e) => e.stopPropagation())));
     const soundBtn = document.getElementById('sound-toggle') as HTMLButtonElement | null;
     const soundHint = document.getElementById('sound-hint') as HTMLElement | null;
     const playBtn = document.getElementById('play-toggle') as HTMLButtonElement | null;
@@ -250,9 +268,78 @@ const inlineCss = `
     window.addEventListener('orientationchange', () => setTimeout(layoutAll, 50));
     wideMQ.addEventListener?.('change', layoutAll);
 
+    /* ------------------------------------------------------------ similar photos
+       A slide's near-duplicate shots are shown inside the slide itself, by swapping its
+       picture: shot 0 is the slide's own photo, 1… are the similar ones. */
+    type Shot = { src: string; download: string; caption: string; width: number; height: number; fit: object };
+    const shotsOf = new Map<HTMLElement, Shot[]>();
+    slides.forEach((el) => {
+      if (!el.dataset.similar) return;
+      const own: Shot = {
+        src: imageOf(el)?.dataset.src || '', download: el.dataset.download || '', caption: el.dataset.caption || '',
+        width: Number(el.dataset.width) || 0, height: Number(el.dataset.height) || 0, fit: JSON.parse(el.dataset.fit || '{}'),
+      };
+      shotsOf.set(el, [own, ...JSON.parse(el.dataset.similar) as Shot[]]);
+    });
+    const shotOf = (el: HTMLElement) => Number(el.dataset.shot) || 0;
+    const preload = (src?: string) => { if (src) new Image().src = src; };
+
+    function showShot(el: HTMLElement, n: number) {
+      const shots = shotsOf.get(el);
+      const img = imageOf(el);
+      if (!shots || !img || !shots[n] || n === shotOf(el)) return;
+      clearImageTimer();
+      const shot = shots[n];
+      el.dataset.shot = String(n);
+      el.dataset.caption = shot.caption;
+      el.dataset.download = shot.download;
+      if (el === slides[current]) updateChrome();
+      // Swap picture and position together once the new one has loaded: no blank or stretched moment.
+      const swap = () => {
+        if (shotOf(el) !== n) return;   // the visitor has already moved on
+        el.dataset.width = String(shot.width || '');
+        el.dataset.height = String(shot.height || '');
+        el.dataset.fit = JSON.stringify(shot.fit);
+        img.src = shot.src;             // its load event restarts the timer when this is the main photo
+        layoutMedia(el);
+      };
+      const loader = new Image();
+      loader.onload = loader.onerror = swap;
+      loader.src = shot.src;
+      if (n > 0) preload(shots[n + 1]?.src);
+    }
+
+    /** Up / down keys: step through the main photo and its similar shots, without wrapping around. */
+    const stepShot = (d: number) => showShot(slides[current], shotOf(slides[current]) + d);
+
+    function updateSimilar(el: HTMLElement) {
+      if (!similarBox || !similarLabel || !similarNumbers) return;
+      const count = (shotsOf.get(el)?.length || 1) - 1;
+      similarBox.hidden = count < 1;
+      if (count < 1) return;
+      const shown = shotOf(el);
+      similarLabel.textContent = shown ? 'Back to main photo' : `${count} similar photo${count === 1 ? '' : 's'}`;
+      const key = `${current}/${count}`;
+      if (similarNumbers.dataset.key !== key) {   // rebuilt per slide only, so a focused number keeps its focus
+        similarNumbers.dataset.key = key;
+        similarNumbers.replaceChildren(...Array.from({ length: count }, (_, i) => {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.textContent = String(i + 1);
+          button.setAttribute('aria-label', `Similar photo ${i + 1} of ${count}`);
+          button.addEventListener('click', () => showShot(slides[current], i + 1));
+          return button;
+        }));
+      }
+      Array.from(similarNumbers.children).forEach((button, i) => button.setAttribute('aria-pressed', String(i + 1 === shown)));
+    }
+
+    similarLabel?.addEventListener('click', () => showShot(slides[current], shotOf(slides[current]) ? 0 : 1));
+
     /* ------------------------------------------------------------ chrome */
     function updateChrome() {
       const el = slides[current];
+      updateSimilar(el);
       if (titleEl && titleText && titleCount) {
         titleText.textContent = el.dataset.caption || '';
         titleCount.textContent = slides.length > 1 ? `${current + 1} / ${slides.length}` : '';
@@ -374,7 +461,7 @@ const inlineCss = `
       clearImageTimer();
       const el = slides[current];
       const img = imageOf(el);
-      if (!img || slides.length < 2 || document.hidden) return;
+      if (!img || slides.length < 2 || document.hidden || shotOf(el)) return;   // a similar photo stays until the visitor moves on
       if (!img.complete) return;   // its load/error listener calls us again
       imageTimer = window.setTimeout(() => advance(1), cfg.imageDurationMs);
     }
@@ -464,6 +551,8 @@ const inlineCss = `
 
       setFadeMs(old, ms);
       setFadeMs(nextEl, ms);
+      // Left on a similar photo: put the main one back once the slide has faded out.
+      if (old !== nextEl && shotOf(old)) window.setTimeout(() => { if (slides[current] !== old) showShot(old, 0); }, ms);
       old.classList.remove('active');
       nextEl.classList.add('active');
       onSlideShown();
@@ -551,6 +640,7 @@ const inlineCss = `
       if ((tag === 'BUTTON' || tag === 'A') && (e.key === ' ' || e.key === 'Enter')) return; // let the focused control handle it
       if (e.key === 'ArrowLeft') advance(-1);
       else if (e.key === 'ArrowRight') advance(1);
+      else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && shotsOf.has(slides[current])) { e.preventDefault(); stepShot(e.key === 'ArrowDown' ? 1 : -1); }
       else if (e.key === ' ') { if (videoOf(slides[current])) { e.preventDefault(); togglePlay(); } }
       else if (e.key === 'm' || e.key === 'M') toggleSound();
     });
@@ -587,7 +677,7 @@ const inlineCss = `
       isAnimating = false;
     }
 
-    const onControl = (t: EventTarget | null) => Boolean((t as HTMLElement | null)?.closest?.('.slide-arrow, .player-controls'));
+    const onControl = (t: EventTarget | null) => Boolean((t as HTMLElement | null)?.closest?.('.slide-arrow, .player-controls, .slide-similar, .slide-download'));
 
     showEl.addEventListener('touchstart', (e) => {
       if (onControl(e.target)) return;
