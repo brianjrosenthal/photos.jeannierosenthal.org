@@ -108,8 +108,36 @@ a {
   border-bottom: 1px solid transparent;
 }
 
-.page-home .nav-menu > li > a {
+.page-home .nav-menu > li > a,
+.page-home .nav-gap {
   text-shadow: var(--glow);
+}
+
+.nav-gap {
+  font-size: 1.3em;
+  padding: 4px 0;
+}
+
+/* Years that only the phone menu lists. */
+.nav-more {
+  display: none;
+}
+
+.nav-menu > li {
+  white-space: nowrap;
+}
+
+/* Small laptops and tablets: an older year's menu is long, so everything is a little tighter. */
+@media (min-width: 769px) and (max-width: 1400px) {
+  .site-title {
+    font-size: clamp(0.8rem, 1.7vw, 1.65rem);
+    letter-spacing: 0.18em;
+  }
+
+  .nav-menu {
+    font-size: clamp(0.72rem, 1.25vw, 1rem);
+    gap: clamp(0.5rem, 1.3vw, 2rem);
+  }
 }
 
 .nav-menu > li > a:hover,
@@ -504,6 +532,17 @@ img.media:not([src]) { visibility: hidden; }
     padding: 8px 0;
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
     z-index: 300;
+    max-height: calc(100svh - 70px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .nav-more {
+    display: block;
+  }
+
+  .nav-gap {
+    display: none;
   }
 
   .nav-menu.open {

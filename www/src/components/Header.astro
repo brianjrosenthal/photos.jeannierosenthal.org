@@ -1,11 +1,14 @@
 ---
 /**
- * Site title + the year menu (newest first, then "Previous" when there are
- * more years than fit), and under it the Family / person filter for the
+ * Site title + the year menu, and under it the Family / person filter for the
  * current year. Everything is a plain link.
+ *
+ * The menu shows the newest years, then "Previous". On an older year it also shows
+ * that year and its neighbors: 2026 2025 2024 … 2013 2012 2011 … Previous. All years
+ * are in the HTML; the phone menu lists every one of them (see global.css).
  */
 import { siteConfig } from '../data/siteConfig';
-import { menuYears, previousYears, sectionsFor, yearUrl, yearLabel, categoryUrl } from '../data/siteData';
+import { years, menuYears, previousYears, sectionsFor, yearUrl, yearLabel, categoryUrl } from '../data/siteData';
 
 interface Props {
   /** The year being shown (marks the menu entry and scopes the filter). */
@@ -17,7 +20,18 @@ interface Props {
 }
 
 const { year, category, previous = false } = Astro.props;
-const inPrevious = previous || (year !== undefined && previousYears.includes(year));
+
+// On an older year: that year and the ones next to it. -1 on a recent year.
+const at = year === undefined || menuYears.includes(year) ? -1 : years.indexOf(year);
+const isShown = (i: number) => i < menuYears.length || (at >= 0 && Math.abs(i - at) <= 1);
+// A gap of a single year is shown as that year: "…" would take the same room.
+const shown = years.map((_, i) => isShown(i) || (at >= 0 && isShown(i - 1) && i + 1 < years.length && isShown(i + 1)));
+const entries = years.map((y, i) => ({
+  year: y,
+  shown: shown[i],
+  /** "…" goes before this year: the first of a run that is left out. */
+  gap: at >= 0 && !shown[i] && shown[i - 1],
+}));
 ---
 
 <header class="site-header">
@@ -25,11 +39,16 @@ const inPrevious = previous || (year !== undefined && previousYears.includes(yea
   <nav aria-label="Years">
     <button class="nav-toggle" id="nav-toggle" aria-label="Toggle navigation" aria-expanded="false" aria-controls="nav-menu">&#9776;</button>
     <ul class="nav-menu" id="nav-menu">
-      {menuYears.map((y) => (
-        <li><a href={yearUrl(y)} aria-current={y === year ? 'page' : undefined}>{yearLabel(y)}</a></li>
+      {entries.map((e) => (
+        <>
+          {e.gap && <li class="nav-gap" aria-hidden="true">…</li>}
+          <li class={e.shown ? undefined : 'nav-more'}>
+            <a href={yearUrl(e.year)} aria-current={e.year === year ? 'page' : undefined}>{yearLabel(e.year)}</a>
+          </li>
+        </>
       ))}
       {previousYears.length > 0 && (
-        <li><a href="/previous/" aria-current={inPrevious ? 'page' : undefined}>Previous</a></li>
+        <li><a href="/previous/" aria-current={previous ? 'page' : undefined}>Previous</a></li>
       )}
     </ul>
   </nav>
@@ -52,6 +71,9 @@ const inPrevious = previous || (year !== undefined && previousYears.includes(yea
     toggle.addEventListener('click', () => {
       const open = navMenu.classList.toggle('open');
       toggle.setAttribute('aria-expanded', String(open));
+      // The phone menu lists every year and may scroll: start at the current one.
+      const current = navMenu.querySelector<HTMLElement>('[aria-current]');
+      if (open && current) navMenu.scrollTop = current.offsetTop - navMenu.clientHeight / 2;
     });
   }
 </script>
