@@ -6,8 +6,9 @@ class SelectionManagement
 {
     /** A candidate must be this far (in time) from every other auto-picked item. */
     public const AUTO_PICK_MINIMUM_GAP_SECONDS = 120;
-    /** Most items a category can hold for one year (auto-pick and manual adds). */
-    public const MAXIMUM_SELECTED_PER_CATEGORY = 100;
+    /** How many items a section may hold, and how many of them auto-pick chooses. */
+    public const MAXIMUM_SELECTED_PER_CATEGORY = 400;
+    public const AUTO_PICK_LIMIT = 100;
 
     /** How candidates are ranked: Apple's aesthetic score plus half its curation score. */
     private const RANK_SCORE_SQL = '(m.aesthetic_score + 0.5 * m.curation_score)';
@@ -34,7 +35,7 @@ class SelectionManagement
         >= (SELECT COUNT(*) FROM people p WHERE p.first_year IS NULL OR p.first_year <= m.year))';
 
     private const MEDIA_COLUMNS_SQL =
-        "m.id, m.photos_uuid, m.year, m.kind, m.taken_at, m.width, m.height, m.duration_seconds, m.place, m.original_key, m.site_title, m.play_start, m.play_end, m.image_hash,
+        "m.id, m.photos_uuid, m.year, m.kind, m.taken_at, m.width, m.height, m.duration_seconds, m.place, m.folder, m.original_key, m.site_title, m.play_start, m.play_end, m.image_hash,
          (SELECT GROUP_CONCAT(p.slug ORDER BY p.sort_order) FROM media_people mp JOIN people p ON p.id = mp.person_id
            WHERE mp.media_id = m.id) AS people_slugs,
          (SELECT GROUP_CONCAT(CONCAT(p.slug, ':', mp.face_x, ':', mp.face_y)) FROM media_people mp JOIN people p ON p.id = mp.person_id
@@ -373,7 +374,7 @@ class SelectionManagement
      *
      * @return int how many items were selected
      */
-    public function replaceSelectionWithBestCandidates(UserContext $ctx, int $year, array $category, int $limit = self::MAXIMUM_SELECTED_PER_CATEGORY): int
+    public function replaceSelectionWithBestCandidates(UserContext $ctx, int $year, array $category, int $limit = self::AUTO_PICK_LIMIT): int
     {
         $parameters = ['year' => $year];
         $statement = $this->pdo->prepare(
@@ -454,13 +455,14 @@ class SelectionManagement
     {
         $year = (int) $media['year'];
         $uuid = $media['photos_uuid'];
+        $folder = MediaPaths::folderOf($media);
         $item = [
             'uuid' => $uuid,
             'kind' => $media['kind'],
             'width' => (int) $media['width'],
             'height' => (int) $media['height'],
-            'src' => MediaPaths::displayPath($year, $uuid, $media['kind']),
-            'thumb' => MediaPaths::thumbnailPath($year, $uuid),
+            'src' => MediaPaths::displayPath($folder, $uuid, $media['kind']),
+            'thumb' => MediaPaths::thumbnailPath($folder, $uuid),
             'original' => $media['original_key'],
             'title' => $media['site_title'],
             'takenAt' => str_replace(' ', 'T', $media['taken_at']),
@@ -486,7 +488,7 @@ class SelectionManagement
             if ($media['play_end'] !== null) {
                 $item['end'] = (float) $media['play_end'];
             }
-            $item['poster'] = MediaPaths::posterPath($year, $uuid);
+            $item['poster'] = MediaPaths::posterPath($folder, $uuid);
             $item['duration'] = (float) $media['duration_seconds'];
         }
         return $item;

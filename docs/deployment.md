@@ -56,6 +56,14 @@ Then import the manifest on the server (step 7). Re-importing updates existing r
 
 `upload_media.py` needs `R2_BUCKET=<bucket name>` added to `.env`.
 
+### Photos shared with photos.judyrosenthal.com
+
+Many photos and videos come from Judy's site. Their files are not copied: `media.folder` ("judy/2010") says where
+they are in the shared bucket. Never change or delete files under `judy/` from this project, and do not delete them
+on Judy's side while they are shown here. They were added with `cli/add_shared_media.php`; the file it reads is made
+by `tools/picker/export_family.py` in the photos.judyrosenthal.com project. Judy, Haskell, Lucy-Jane and Norton go
+in the "Other Family" tag of each year, and `media.description` says which of them were recognized.
+
 ### Near-duplicate photos
 
 After importing new media, run `tools/find_twins.py` (the commands are at the top of the file). It fills the

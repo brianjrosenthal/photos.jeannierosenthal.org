@@ -559,7 +559,7 @@ img.media:not([src]) { visibility: hidden; }
   /* Phones: the filter owns the strip under the header, so the controls drop to the bottom right. */
   .player-controls {
     top: auto;
-    bottom: calc(16px + env(safe-area-inset-bottom));
+    bottom: calc(60px + env(safe-area-inset-bottom));   /* above the date and Download */
     right: 20px;
   }
 

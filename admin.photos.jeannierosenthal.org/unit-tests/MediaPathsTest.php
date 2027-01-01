@@ -7,6 +7,8 @@ class MediaPathsTest
     {
         assert_same('2026/web/ABC.jpg', MediaPaths::displayPath(2026, 'ABC', 'photo'));
         assert_same('2026/thumb/ABC.jpg', MediaPaths::thumbnailPath(2026, 'ABC'));
+        assert_same('2026', MediaPaths::folderOf(['year' => 2026, 'folder' => null]));
+        assert_same('judy/2010/web/ABC.jpg', MediaPaths::displayPath(MediaPaths::folderOf(['year' => 2008, 'folder' => 'judy/2010']), 'ABC', 'photo'));
     }
 
     public function testVideoPaths(): void

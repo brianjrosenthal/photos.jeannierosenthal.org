@@ -4,28 +4,36 @@ declare(strict_types=1);
 /**
  * Where a media item's files live, relative to the media base URL / R2 bucket root.
  * Must match the folder layout written by tools/build_media.py.
+ * $folder is the year, or media.folder for files that belong to photos.judyrosenthal.com ("judy/2010"):
+ * those are shared, never copied, and must not be changed or deleted from here.
  */
 class MediaPaths
 {
-    public static function thumbnailPath(int $year, string $uuid): string
+    /** The folder a media row's files are in. */
+    public static function folderOf(array $media): string
     {
-        return "$year/thumb/$uuid.jpg";
+        return ($media['folder'] ?? null) ?: (string) (int) $media['year'];
+    }
+
+    public static function thumbnailPath(int|string $folder, string $uuid): string
+    {
+        return "$folder/thumb/$uuid.jpg";
     }
 
     /** The file the public slideshow displays: web-sized JPEG or MP4. */
-    public static function displayPath(int $year, string $uuid, string $kind): string
+    public static function displayPath(int|string $folder, string $uuid, string $kind): string
     {
-        return $kind === 'video' ? "$year/video/$uuid.mp4" : "$year/web/$uuid.jpg";
+        return $kind === 'video' ? "$folder/video/$uuid.mp4" : "$folder/web/$uuid.jpg";
     }
 
     /** The full-resolution file as it came in; $extension without the dot. */
-    public static function originalPath(int $year, string $uuid, string $extension): string
+    public static function originalPath(int|string $folder, string $uuid, string $extension): string
     {
-        return "$year/originals/$uuid.$extension";
+        return "$folder/originals/$uuid.$extension";
     }
 
-    public static function posterPath(int $year, string $uuid): string
+    public static function posterPath(int|string $folder, string $uuid): string
     {
-        return "$year/poster/$uuid.jpg";
+        return "$folder/poster/$uuid.jpg";
     }
 }

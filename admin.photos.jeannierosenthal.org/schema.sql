@@ -53,6 +53,7 @@ CREATE TABLE media (
   height INT UNSIGNED NOT NULL,
   duration_seconds DECIMAL(8,2) NULL,
   original_key VARCHAR(255) NOT NULL,
+  folder VARCHAR(50) NULL,              -- where the files are, when not in "<year>/": "judy/2010" = shared with photos.judyrosenthal.com
   original_bytes BIGINT UNSIGNED NOT NULL DEFAULT 0,
   original_filename VARCHAR(255) NOT NULL DEFAULT '',
   title VARCHAR(500) NOT NULL DEFAULT '',            -- title from Photos (overwritten on re-import)

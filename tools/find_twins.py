@@ -5,7 +5,7 @@ They label candidates in the admin ("Near-duplicate of #4") and are the "3 simil
 public site. Run after importing new media. On the Mac that has the judy_photos project beside this one
 (its picture-recognition model is used; everything runs locally):
 
-    ssh root@SERVER 'mariadb photosjeannie -Ne "select photos_uuid,year,kind,taken_at from media"' > cache/items.tsv
+    ssh root@SERVER 'mariadb photosjeannie -Ne "select photos_uuid,year,kind,taken_at,coalesce(folder,year) from media"' > cache/items.tsv
     ../judy_photos/.venv/bin/python tools/find_twins.py cache/items.tsv <media base URL> > cache/twins.sql
     ssh root@SERVER 'mariadb photosjeannie' < cache/twins.sql
 
@@ -34,27 +34,27 @@ SAME_MOMENT, MINUTES, SAME_PICTURE = 0.88, 5, 0.95
 THUMBS, VECTORS = ROOT / "cache/thumbs", ROOT / "cache/vectors.npz"
 
 
-def thumbnail(base: str, uuid: str, year: str) -> Path:
+def thumbnail(base: str, uuid: str, folder: str) -> Path:
     """The item's thumbnail on this Mac, downloaded once (the public storage address limits how fast)."""
     path = THUMBS / f"{uuid}.jpg"
     for attempt in range(8):
         if path.exists():
             return path
         try:
-            request = urllib.request.Request(f"{base}/{year}/thumb/{uuid}.jpg", headers={"User-Agent": "Mozilla/5.0"})
+            request = urllib.request.Request(f"{base}/{folder}/thumb/{uuid}.jpg", headers={"User-Agent": "Mozilla/5.0"})
             data = urllib.request.urlopen(request, timeout=30).read()
             part = path.with_suffix(".part")
             part.write_bytes(data)
             part.rename(path)
         except urllib.error.HTTPError as error:
             if error.code != 429:
-                raise RuntimeError(f"{year}/{uuid}: HTTP {error.code}") from error
+                raise RuntimeError(f"{folder}/{uuid}: HTTP {error.code}") from error
             time.sleep(2 + 2 * attempt)
         except OSError:
             time.sleep(1 + attempt)
     if path.exists():
         return path
-    raise RuntimeError(f"{year}/{uuid}: could not download the thumbnail")
+    raise RuntimeError(f"{folder}/{uuid}: could not download the thumbnail")
 
 
 def model_input(path: Path) -> np.ndarray:
@@ -66,7 +66,7 @@ def main() -> None:
     items = [line.split("\t") for line in Path(sys.argv[1]).read_text().splitlines()]
     THUMBS.mkdir(parents=True, exist_ok=True)
     with ThreadPoolExecutor(24) as pool:
-        paths = dict(zip([i[0] for i in items], pool.map(lambda i: thumbnail(sys.argv[2].rstrip("/"), i[0], i[1]), items)))
+        paths = dict(zip([i[0] for i in items], pool.map(lambda i: thumbnail(sys.argv[2].rstrip("/"), i[0], i[4]), items)))
     print(f"{len(paths)} thumbnails", file=sys.stderr)
 
     vectors = {}

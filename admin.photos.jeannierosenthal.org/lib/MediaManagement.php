@@ -21,15 +21,15 @@ class MediaManagement
         $find = $this->pdo->prepare('SELECT id FROM media WHERE photos_uuid = ?');
         $insert = $this->pdo->prepare(
             'INSERT INTO media (photos_uuid, year, kind, taken_at, width, height, duration_seconds, original_key,
-                original_bytes, original_filename, title, description, place, aesthetic_score, curation_score, face_count, tag_only)
+                original_bytes, original_filename, title, description, place, aesthetic_score, curation_score, face_count, tag_only, folder)
              VALUES (:photos_uuid, :year, :kind, :taken_at, :width, :height, :duration_seconds, :original_key,
-                :original_bytes, :original_filename, :title, :description, :place, :aesthetic_score, :curation_score, :face_count, :tag_only)'
+                :original_bytes, :original_filename, :title, :description, :place, :aesthetic_score, :curation_score, :face_count, :tag_only, :folder)'
         );
         $update = $this->pdo->prepare(
             'UPDATE media SET year = :year, kind = :kind, taken_at = :taken_at, width = :width, height = :height,
                 duration_seconds = :duration_seconds, original_key = :original_key, original_bytes = :original_bytes,
                 original_filename = :original_filename, title = :title, description = :description, place = :place,
-                aesthetic_score = :aesthetic_score, curation_score = :curation_score, face_count = :face_count, tag_only = :tag_only
+                aesthetic_score = :aesthetic_score, curation_score = :curation_score, face_count = :face_count, tag_only = :tag_only, folder = :folder
              WHERE photos_uuid = :photos_uuid'
         );
         $deletePeople = $this->pdo->prepare('DELETE FROM media_people WHERE media_id = ?');
@@ -63,6 +63,7 @@ class MediaManagement
                     'curation_score' => (float) ($item['curation_score'] ?? 0),
                     'face_count' => (int) ($item['face_count'] ?? 0),
                     'tag_only' => empty($item['tag_only']) ? 0 : 1,
+                    'folder' => $item['folder'] ?? null,
                 ];
                 $find->execute([$item['uuid']]);
                 $mediaId = $find->fetchColumn();

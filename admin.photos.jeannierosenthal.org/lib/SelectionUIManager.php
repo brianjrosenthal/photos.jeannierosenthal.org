@@ -182,10 +182,10 @@ class SelectionUIManager
 
     private function renderTile(array $media, string $action, ?int $position, array $category, ?string $duplicateOf = null): string
     {
-        $year = (int) $media['year'];
         $uuid = $media['photos_uuid'];
-        $thumb = $this->mediaBaseUrl . '/' . MediaPaths::thumbnailPath($year, $uuid);
-        $full = $this->mediaBaseUrl . '/' . MediaPaths::displayPath($year, $uuid, $media['kind']);
+        $folder = MediaPaths::folderOf($media);
+        $thumb = $this->mediaBaseUrl . '/' . MediaPaths::thumbnailPath($folder, $uuid);
+        $full = $this->mediaBaseUrl . '/' . MediaPaths::displayPath($folder, $uuid, $media['kind']);
         $people = $media['people_slugs'] ? str_replace(',', ', ', ucwords($media['people_slugs'], ',')) : 'no family tagged';
         $date = date('M j', strtotime($media['taken_at']));
         $isVideo = $media['kind'] === 'video';
@@ -209,7 +209,7 @@ class SelectionUIManager
   <?php endif; ?>
   <?php if ($positioning !== null): ?>
   <button type="button" class="tile-position<?= $positioning['isCustom'] ? ' is-custom' : '' ?>"
-          data-positioning="<?= h(json_encode($positioning)) ?>" data-image="<?= h($isVideo ? $this->mediaBaseUrl . '/' . MediaPaths::posterPath($year, $uuid) : $full) ?>"
+          data-positioning="<?= h(json_encode($positioning)) ?>" data-image="<?= h($isVideo ? $this->mediaBaseUrl . '/' . MediaPaths::posterPath($folder, $uuid) : $full) ?>"
           title="How this is cropped and centered on computers and on phones"><?= $positioning['isCustom'] ? 'Position: custom' : 'Position: automatic' ?></button>
   <?php endif; ?>
   <div class="tile-meta">
