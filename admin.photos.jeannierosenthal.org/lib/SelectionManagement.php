@@ -420,6 +420,8 @@ class SelectionManagement
             $familyIds = [];
             $byCategory = [];
             $sections = [];
+            $namesByMedia = $this->listOtherNamesOfSelectedMedia($year);
+            $namedItems = [];   // media id => its public item, the first time it turns up in a section
             foreach ($this->listCategories($year) as $category) {
                 $personSlug = $category['type'] === 'person' ? $category['slug'] : null;
                 $selected = $this->listSelectedMedia($year, (int) $category['id']);
@@ -436,6 +438,9 @@ class SelectionManagement
                         $item['similar'][] = self::toPublicMediaItem($showableTwins[$twinId], $personSlug);
                     }
                     $items[] = $item;
+                    if (isset($namesByMedia[(int) $media['id']]) && !isset($namedItems[(int) $media['id']])) {
+                        $namedItems[(int) $media['id']] = $item;
+                    }
                 }
                 $byCategory[$category['slug']] = $items;
                 // The menu lists only sections that have something in them (Family always).
@@ -443,13 +448,41 @@ class SelectionManagement
                     $sections[] = ['slug' => $category['slug'], 'name' => $category['name'], 'type' => $category['type']];
                 }
             }
-            $yearEntries[] = ['year' => $year, 'sections' => $sections, 'categories' => $byCategory];
+            // Everyone else named in the year's photos (see media_names): name => their photos, in the order taken.
+            $named = [];
+            foreach ($namedItems as $mediaId => $item) {
+                foreach ($namesByMedia[$mediaId] as $name) {
+                    $named[$name][] = $item;
+                }
+            }
+            foreach ($named as &$list) {
+                usort($list, fn (array $a, array $b) => strcmp((string) ($a['takenAt'] ?? ''), (string) ($b['takenAt'] ?? '')));
+            }
+            unset($list);
+            ksort($named);
+            $yearEntries[] = ['year' => $year, 'sections' => $sections, 'categories' => $byCategory, 'named' => $named];
         }
         return [
             'generatedAt' => gmdate('Y-m-d\TH:i:s\Z'),
             'people' => array_map(fn (array $p) => ['slug' => $p['slug'], 'name' => $p['name']], $this->listPeople()),
             'years' => $yearEntries,
         ];
+    }
+
+    /** media id => the other people named in it (media_names), for the year's selected media. */
+    private function listOtherNamesOfSelectedMedia(int $year): array
+    {
+        $statement = $this->pdo->prepare(
+            'SELECT DISTINCT mn.media_id, mn.name FROM media_names mn
+             JOIN selections s ON s.media_id = mn.media_id AND s.year = ?
+             ORDER BY mn.name'
+        );
+        $statement->execute([$year]);
+        $names = [];
+        foreach ($statement->fetchAll() as $row) {
+            $names[(int) $row['media_id']][] = $row['name'];
+        }
+        return $names;
     }
 
     private static function toPublicMediaItem(array $media, ?string $personSlug): array
