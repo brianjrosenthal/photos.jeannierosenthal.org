@@ -38,6 +38,7 @@ class SelectionManagement
         "m.id, m.photos_uuid, m.year, m.kind, m.taken_at, m.width, m.height, m.duration_seconds, m.place, m.folder, m.original_key, m.site_title, m.play_start, m.play_end, m.image_hash,
          (SELECT GROUP_CONCAT(p.slug ORDER BY p.sort_order) FROM media_people mp JOIN people p ON p.id = mp.person_id
            WHERE mp.media_id = m.id) AS people_slugs,
+         (SELECT GROUP_CONCAT(n.name ORDER BY n.is_guess, n.name SEPARATOR ', ') FROM media_names n WHERE n.media_id = m.id) AS other_names,
          (SELECT GROUP_CONCAT(CONCAT(p.slug, ':', mp.face_x, ':', mp.face_y)) FROM media_people mp JOIN people p ON p.id = mp.person_id
            WHERE mp.media_id = m.id AND mp.face_x IS NOT NULL AND mp.face_y IS NOT NULL) AS face_positions";
 

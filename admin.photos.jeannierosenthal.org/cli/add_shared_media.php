@@ -6,6 +6,7 @@ declare(strict_types=1);
 // tools/picker/export_family.py in the photos.judyrosenthal.com project, holds:
 //   items     as in a manifest (see import_manifest.php), each with "folder", e.g. "judy/2010"
 //   sections  {year: {section slug: [photos uuid, ...]}}
+//   names     {photos uuid: [[name, whether it is a guess from the face], ...]}: who else is in it (media_names)
 // New photos go after the photos already there, new videos after the videos. "other-family" is created for
 // the years that need it. An item in Family is not repeated in a person's section. Safe to run again.
 require __DIR__ . '/../lib/bootstrap.php';
@@ -27,6 +28,9 @@ foreach ($plan['items'] as $item) {
 if (!$dryRun && $plan['items']) {
     $result = AppServices::mediaManagement()->importManifestItems($ctx, $plan['items']);
     echo "imported: {$result['created']} new, {$result['updated']} updated\n";
+}
+if (!$dryRun && !empty($plan['names'])) {
+    echo 'names: ' . AppServices::mediaManagement()->setOtherNames($ctx, $plan['names']) . ' on ' . count($plan['names']) . " photos and videos\n";
 }
 $find = $pdo->prepare('SELECT id, year FROM media WHERE photos_uuid = ?');
 foreach ($plan['sections'] as $year => $sections) {

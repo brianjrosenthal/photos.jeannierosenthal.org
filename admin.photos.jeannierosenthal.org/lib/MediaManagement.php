@@ -99,6 +99,38 @@ class MediaManagement
         return ['created' => $created, 'updated' => $updated];
     }
 
+    /**
+     * Replaces the other people named on each photo (see media_names); photos not listed keep theirs.
+     *
+     * @param array<string, array{0:string, 1:bool}[]> $namesByUuid Photos UUID => [[name, whether it is a guess], ...]
+     * @return int how many names were recorded
+     */
+    public function setOtherNames(UserContext $ctx, array $namesByUuid): int
+    {
+        $find = $this->pdo->prepare('SELECT id FROM media WHERE photos_uuid = ?');
+        $delete = $this->pdo->prepare('DELETE FROM media_names WHERE media_id = ?');
+        $insert = $this->pdo->prepare('INSERT INTO media_names (media_id, name, is_guess) VALUES (?, ?, ?)');
+        $count = 0;
+        $this->pdo->beginTransaction();
+        try {
+            foreach ($namesByUuid as $uuid => $names) {
+                $find->execute([$uuid]);
+                $mediaId = $find->fetchColumn() ?: throw new InvalidArgumentException("Media $uuid does not exist.");
+                $delete->execute([$mediaId]);
+                foreach ($names as [$name, $isGuess]) {
+                    $insert->execute([$mediaId, $name, $isGuess ? 1 : 0]);
+                    $count++;
+                }
+            }
+            $this->activityLog->record($ctx, 'media.set_other_names', 'media', null, ['photos' => count($namesByUuid), 'names' => $count]);
+            $this->pdo->commit();
+        } catch (Throwable $error) {
+            $this->pdo->rollBack();
+            throw $error;
+        }
+        return $count;
+    }
+
     public const MAXIMUM_SITE_TITLE_LENGTH = 200;
 
     /** Sets (or, with an empty string, clears) the title shown with this photo on the public site. */

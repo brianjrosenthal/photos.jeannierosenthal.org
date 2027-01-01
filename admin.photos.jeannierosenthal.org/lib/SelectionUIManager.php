@@ -180,13 +180,20 @@ class SelectionUIManager
         return 'Trim: ' . $format((float) ($media['play_start'] ?? 0)) . ' – ' . $format((float) ($media['play_end'] ?? $media['duration_seconds']));
     }
 
+    /** "Lilly, Judy Rosenthal": the five of the family, then everyone else who is named. */
+    public static function describePeople(array $media): string
+    {
+        $names = array_filter([str_replace(',', ', ', ucwords((string) $media['people_slugs'], ',')), (string) ($media['other_names'] ?? '')]);
+        return implode(', ', $names) ?: 'no family tagged';
+    }
+
     private function renderTile(array $media, string $action, ?int $position, array $category, ?string $duplicateOf = null): string
     {
         $uuid = $media['photos_uuid'];
         $folder = MediaPaths::folderOf($media);
         $thumb = $this->mediaBaseUrl . '/' . MediaPaths::thumbnailPath($folder, $uuid);
         $full = $this->mediaBaseUrl . '/' . MediaPaths::displayPath($folder, $uuid, $media['kind']);
-        $people = $media['people_slugs'] ? str_replace(',', ', ', ucwords($media['people_slugs'], ',')) : 'no family tagged';
+        $people = self::describePeople($media);
         $date = date('M j', strtotime($media['taken_at']));
         $isVideo = $media['kind'] === 'video';
         $positioning = $action === 'remove' ? $this->describePositioning($media, $category) : null;

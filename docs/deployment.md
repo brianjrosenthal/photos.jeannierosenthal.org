@@ -62,7 +62,9 @@ Many photos and videos come from Judy's site. Their files are not copied: `media
 they are in the shared bucket. Never change or delete files under `judy/` from this project, and do not delete them
 on Judy's side while they are shown here. They were added with `cli/add_shared_media.php`; the file it reads is made
 by `tools/picker/export_family.py` in the photos.judyrosenthal.com project. Judy, Haskell, Lucy-Jane and Norton go
-in the "Other Family" tag of each year, and `media.description` says which of them were recognized.
+in the "Other Family" tag of each year. Everyone else who is named in Judy's Photos, or recognized by face, is in
+`media_names` and shown under the photo in the admin. To find someone:
+`select m.year, m.taken_at, m.photos_uuid from media m join media_names n on n.media_id=m.id where n.name like '%Stubblefield%'`
 
 ### Near-duplicate photos
 
