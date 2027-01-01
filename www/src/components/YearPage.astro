@@ -4,7 +4,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import Header from './Header.astro';
 import Slideshow from './Slideshow.astro';
 import { siteConfig } from '../data/siteConfig';
-import { FAMILY, categoryName, slidesFor, yearLabel } from '../data/siteData';
+import { FAMILY, categoryName, slidesFor, yearLabel, personSlidesFor, personName } from '../data/siteData';
 
 interface Props {
   year?: number;
@@ -16,10 +16,10 @@ interface Props {
 }
 
 const { year, category = FAMILY, title, byPerson = false } = Astro.props;
-const slides = slidesFor(year, category);
+const slides = byPerson && year !== undefined ? personSlidesFor(category, year) : slidesFor(year, category);
 const pageTitle = title
   ?? (byPerson
-    ? [categoryName(category, year), year === undefined ? undefined : yearLabel(year), siteConfig.siteName]
+    ? [personName(category), year === undefined ? undefined : yearLabel(year), siteConfig.siteName]
     : [year === undefined ? undefined : yearLabel(year), category === FAMILY ? undefined : categoryName(category, year), siteConfig.siteName]
   ).filter(Boolean).join(' · ');
 ---

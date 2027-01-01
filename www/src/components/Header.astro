@@ -8,7 +8,7 @@
  * are in the HTML; the phone menu lists every one of them (see global.css).
  */
 import { siteConfig } from '../data/siteConfig';
-import { years, menuYears, previousYears, sectionsFor, yearUrl, yearLabel, categoryUrl, yearsFor, personUrl, people } from '../data/siteData';
+import { years, menuYears, previousYears, sectionsFor, yearUrl, yearLabel, categoryUrl, yearsFor, personUrl, personName as nameOf } from '../data/siteData';
 
 interface Props {
   /** The year being shown (marks the menu entry and scopes the filter). */
@@ -22,7 +22,7 @@ interface Props {
 }
 
 const { year, category, previous = false, person } = Astro.props;
-const personName = person === undefined ? undefined : people.find((p) => p.slug === person)?.name ?? person;
+const personName = person === undefined ? undefined : nameOf(person);
 
 // On an older year: that year and the ones next to it. -1 on a recent year.
 const at = year === undefined || person !== undefined || menuYears.includes(year) ? -1 : years.indexOf(year);

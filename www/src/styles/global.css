@@ -505,6 +505,18 @@ img.media:not([src]) { visibility: hidden; }
 
 .year-list li a:hover { border-bottom-color: currentColor; }
 
+/* Everyone else under "By person": smaller, so a long list of names stays readable. */
+.year-list ul.people-list {
+  margin-top: 1.5rem;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 0 32px;
+}
+
+.year-list ul.people-list li a {
+  font-size: 1.15rem;
+  padding: 6px 0;
+}
+
 .year-list-empty {
   font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
   font-size: 0.82rem;

@@ -80,6 +80,8 @@ interface YearData {
   /** The year's menu, in order; only sections with something in them. */
   sections?: Section[];
   categories?: Record<string, MediaItem[] | undefined>;
+  /** Everyone else named in the year's photos (grandparents, friends, ...): name => their photos, in the order taken. */
+  named?: Record<string, MediaItem[] | undefined>;
 }
 
 interface SiteData {
@@ -208,10 +210,57 @@ export function slidesFor(year: number | undefined, category: string = FAMILY): 
 /** /people/charlie/ (their newest year) or /people/charlie/2019/. */
 export const personUrl = (slug: string, year?: number) => (year === undefined ? `/people/${slug}/` : `/people/${slug}/${year}/`);
 
-/** The years, newest first, in which this person's section has something in it. */
+/** "Lucy-Jane Saks" → "lucy-jane-saks". */
+export const slugify = (name: string) =>
+  name.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+
+/**
+ * Someone with a page under /people/: one of the five (their page shows their
+ * section of each year) or anyone else named in the photos (every photo on the
+ * site they are in, whatever the section).
+ */
+export interface PersonPage {
+  slug: string;
+  name: string;
+  /** The Photos name, for the people who are not one of the five. */
+  namedAs?: string;
+}
+
+const namedYears = (name: string) => yearData.filter((y) => (y.named?.[name]?.length ?? 0) > 0).map((y) => y.year);
+const namedCount = (name: string) => yearData.reduce((sum, y) => sum + (y.named?.[name]?.length ?? 0), 0);
+const surnameFirst = (name: string) => {
+  const parts = name.trim().split(/\s+/);
+  return `${parts[parts.length - 1]} ${parts.slice(0, -1).join(' ')}`.toLowerCase();
+};
+
+const sectionSlugs = new Set(people.map((p) => p.slug));
+
+/** The years, newest first, in which this person's page has something to show. */
 export function yearsFor(slug: string): number[] {
+  const page = peoplePages.get(slug);
+  if (page?.namedAs) return namedYears(page.namedAs);
   return years.filter((year) => sectionsFor(year).some((s) => s.slug === slug) && slidesFor(year, slug).length > 0);
 }
 
-/** The people listed under "By person": everyone with a section in at least one year. */
-export const peopleWithPages: Person[] = people.filter((p) => yearsFor(p.slug).length > 0);
+const namedPeople: PersonPage[] = [...new Set(yearData.flatMap((y) => Object.keys(y.named ?? {})))]
+  .filter((name) => namedCount(name) >= siteConfig.byPersonMinimum)
+  .map((name) => ({ slug: slugify(name), name, namedAs: name }))
+  .filter((p) => p.slug && !sectionSlugs.has(p.slug))
+  .sort((a, b) => surnameFirst(a.name).localeCompare(surnameFirst(b.name)));
+
+const peoplePages = new Map<string, PersonPage>([
+  ...people.map((p) => [p.slug, { slug: p.slug, name: p.name }] as [string, PersonPage]),
+  ...namedPeople.map((p) => [p.slug, p] as [string, PersonPage]),
+]);
+
+/** The people listed under "By person": the five of us first, then everyone else, by surname. */
+export const peopleWithPages: PersonPage[] = [...peoplePages.values()].filter((p) => yearsFor(p.slug).length > 0);
+
+export const personName = (slug: string) => peoplePages.get(slug)?.name ?? slug;
+
+/** A person's slides for one year: their section, or every photo they are named in. */
+export function personSlidesFor(slug: string, year: number): Slide[] {
+  const page = peoplePages.get(slug);
+  if (page?.namedAs) return toSlides(yearData.find((y) => y.year === year)?.named?.[page.namedAs] ?? []);
+  return slidesFor(year, slug);
+}

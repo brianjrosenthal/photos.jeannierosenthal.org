@@ -21,8 +21,13 @@ import { previousYears, yearUrl, yearLabel, peopleWithPages, personUrl } from '.
       <>
         <h2 class="section-title section-title-next">By person</h2>
         <ul>
-          {peopleWithPages.map((p) => <li><a href={personUrl(p.slug)}>{p.name}</a></li>)}
+          {peopleWithPages.filter((p) => !p.namedAs).map((p) => <li><a href={personUrl(p.slug)}>{p.name}</a></li>)}
         </ul>
+        {peopleWithPages.some((p) => p.namedAs) && (
+          <ul class="people-list">
+            {peopleWithPages.filter((p) => p.namedAs).map((p) => <li><a href={personUrl(p.slug)}>{p.name}</a></li>)}
+          </ul>
+        )}
       </>
     )}
   </main>

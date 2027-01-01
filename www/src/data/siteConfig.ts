@@ -25,6 +25,12 @@ export const siteConfig = {
    */
   yearLabels: { 2008: '2003–2008' } as Record<number, string>,
 
+  /**
+   * "By person" on /previous/ lists the five of us, then everyone else named in
+   * the photos who is in at least this many of the photos on the site.
+   */
+  byPersonMinimum: 5,
+
   /** How many years the header menu shows before "Previous". */
   menuYears: 3,
 
