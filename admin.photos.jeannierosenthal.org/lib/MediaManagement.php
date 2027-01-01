@@ -34,6 +34,8 @@ class MediaManagement
         );
         $deletePeople = $this->pdo->prepare('DELETE FROM media_people WHERE media_id = ?');
         $insertPerson = $this->pdo->prepare('INSERT INTO media_people (media_id, person_id, face_x, face_y) VALUES (?, ?, ?, ?)');
+        // Other people named in Photos are only ever added: names recorded another way (e.g. from Judy's site) stay.
+        $insertName = $this->pdo->prepare('INSERT IGNORE INTO media_names (media_id, name, is_guess) VALUES (?, ?, 0)');
 
         $created = 0;
         $updated = 0;
@@ -89,6 +91,11 @@ class MediaManagement
                         $hasFace ? min(max((float) $face[1], 0.0), 1.0) : null,
                     ]);
                 }
+                foreach ($item['names'] ?? [] as $name) {
+                    if (is_string($name) && trim($name) !== '') {
+                        $insertName->execute([$mediaId, mb_substr(trim($name), 0, 100)]);
+                    }
+                }
             }
             $this->activityLog->record($ctx, 'media.import_manifest', 'media', null, ['created' => $created, 'updated' => $updated]);
             $this->pdo->commit();
@@ -97,6 +104,44 @@ class MediaManagement
             throw $error;
         }
         return ['created' => $created, 'updated' => $updated];
+    }
+
+    /**
+     * Adds other people named on each photo (see media_names), keeping every name already there.
+     * Photos not in the database are skipped.
+     *
+     * @param array<string, string[]> $namesByUuid Photos UUID => names
+     * @return int how many names were added
+     */
+    public function addOtherNames(UserContext $ctx, array $namesByUuid): int
+    {
+        $find = $this->pdo->prepare('SELECT id FROM media WHERE photos_uuid = ?');
+        $insert = $this->pdo->prepare('INSERT IGNORE INTO media_names (media_id, name, is_guess) VALUES (?, ?, 0)');
+        $added = 0;
+        $photos = 0;
+        $this->pdo->beginTransaction();
+        try {
+            foreach ($namesByUuid as $uuid => $names) {
+                $find->execute([$uuid]);
+                $mediaId = $find->fetchColumn();
+                if ($mediaId === false) {
+                    continue;
+                }
+                $photos++;
+                foreach ($names as $name) {
+                    if (is_string($name) && trim($name) !== '') {
+                        $insert->execute([$mediaId, mb_substr(trim($name), 0, 100)]);
+                        $added += $insert->rowCount();
+                    }
+                }
+            }
+            $this->activityLog->record($ctx, 'media.add_other_names', 'media', null, ['photos' => $photos, 'added' => $added]);
+            $this->pdo->commit();
+        } catch (Throwable $error) {
+            $this->pdo->rollBack();
+            throw $error;
+        }
+        return $added;
     }
 
     /**

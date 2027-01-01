@@ -32,6 +32,11 @@ VIDEO_MAX_BITRATE = "8M"
 VIDEO_EXTENSIONS = {".mov", ".mp4", ".m4v"}
 
 # Photos person name -> site slug. Jeannie appears under two names in the library.
+# Everyone else Photos names is kept as a name (media_names). Spell a few the way the rest of the site does.
+NAME_ALIASES = {
+    "Lucy Saks": "Lucy-Jane Saks",
+}
+
 FAMILY = {
     "Brian Rosenthal": "brian",
     "Eugenie Lang Rosenthal": "jeannie",
@@ -151,6 +156,8 @@ def photos_metadata(photo) -> dict:
         "original_filename": photo.original_filename,
         "taken_at": photo.date.strftime("%Y-%m-%dT%H:%M:%S"),  # local time where taken
         "people": people,
+        # Everyone else Photos names in it (grandparents, friends, ...), for the site's person pages.
+        "names": sorted({NAME_ALIASES.get(name, name) for name in photo.persons if name and name != "_UNKNOWN_" and name not in FAMILY}),
         "faces": faces,
         "face_count": len(photo.persons),
         "title": photo.title or "",
