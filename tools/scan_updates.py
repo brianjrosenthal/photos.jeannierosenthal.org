@@ -30,7 +30,7 @@ from build_media import FAMILY, NAME_ALIASES  # noqa: E402  (same names as the m
 ROOT = Path(__file__).resolve().parent.parent
 SCAN = ROOT / "export" / "_scan"
 
-PER_YEAR = 10              # photos per person per year on their page
+PER_YEAR = 10              # photos per person per year on their page (per person: cli/set_photos_per_year.php)
 BURST_SECONDS = 120        # one photo per burst: picks are at least this far apart
 OFFER_MINIMUM = 3          # offered on the picker once in this many photos with one of the five
 REOFFER_FACTOR = 2         # a declined person comes back once in this many times more photos...
@@ -47,12 +47,13 @@ def other_names(photo) -> set:
     return {NAME_ALIASES.get(n, n) for n in photo.persons if n and n != "_UNKNOWN_" and n not in FAMILY}
 
 
-def pick_for_year(rows: list, live: set) -> list:
-    """Up to PER_YEAR photos: the ones already live first, then the best, one per burst."""
-    picks = [r for r in rows if r[1] in live][:PER_YEAR]
+def pick_for_year(rows: list, live: set, limit) -> list:
+    """Up to limit photos (None: no limit): the ones already live first, then the best, one per burst."""
+    cap = len(rows) if limit is None else limit
+    picks = [r for r in rows if r[1] in live][:cap]
     chosen = {r[1] for r in picks}
     for r in sorted(rows, reverse=True):
-        if len(picks) >= PER_YEAR:
+        if len(picks) >= cap:
             break
         if r[1] in chosen or any(abs(r[2] - q[2]) < BURST_SECONDS for q in picks):
             continue
@@ -117,6 +118,7 @@ def main() -> int:
     live = {u for u, (_, is_live, _) in media.items() if is_live}
     people = set(state["people"])
     declined = state.get("declined") or {}
+    limits = {n: (None if v == "all" else int(v)) for n, v in (state.get("limits") or {}).items()}
     newest_year = max((y for y, is_live, _ in media.values() if is_live), default=0)
 
     if SCAN.exists():
@@ -163,7 +165,7 @@ def main() -> int:
             if row[3] <= newest_year:
                 by_year[row[3]].append(row)
         for year, rows in by_year.items():
-            for r in pick_for_year(rows, live):
+            for r in pick_for_year(rows, live, limits.get(name, PER_YEAR)):
                 if r[1] in live:
                     continue                                 # on their page already
                 picks.append({"name": name, "uuid": r[1]})

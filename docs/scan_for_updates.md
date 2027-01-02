@@ -42,7 +42,9 @@ year to the right, instead of looping.
 **Photos picked for a person, per year:**
 
 - only photos with them and at least one of the five, stills only;
-- up to 10 a year, counting the ones already live first;
+- up to 10 a year, counting the ones already live first. Some people get more: set it with
+  `php cli/set_photos_per_year.php <number|all|default> "<name>" ...` on production ("all" = every
+  distinct moment, usually at most about 30 a year). It also gives them a page if they have none;
 - then the best by Apple's score, one per burst (picks at least 2 minutes apart);
 - none that is a near-duplicate of one already on their page that year (image hash within 5);
 - not past the site's newest year (a 2027 photo would start a 2027 year on the site). The same
