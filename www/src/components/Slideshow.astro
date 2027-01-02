@@ -13,6 +13,9 @@
  * - Floating controls: sound on/off (persisted in localStorage) and
  *   pause/play, shown for videos.
  * - Prev/next arrows, keyboard arrows, swipe, hold-to-pause on photos.
+ * - With prevUrl/nextUrl (a person's page): past the last slide the show goes on to the
+ *   next page (the year or years to the right) instead of looping, and back from the
+ *   first slide to the page on the left, starting at its last slide (#end).
  * - Bottom left: the photo's month and a "3 / 27" counter.
  * - Above that, "3 similar photos  1 2 3" when a photo has near-duplicate shots: a number (or the
  *   up/down keys) shows that shot in the same slide, and the show waits until the visitor goes
@@ -23,9 +26,14 @@ import { siteConfig } from '../data/siteConfig';
 
 interface Props {
   slides: Slide[];
+  /** The page before this one (left): going back from the first slide opens it at its last slide. */
+  prevUrl?: string;
+  /** The page after this one (right): going on from the last slide opens it. */
+  nextUrl?: string;
 }
 
-const { slides } = Astro.props;
+const { slides, prevUrl, nextUrl } = Astro.props;
+const canMove = slides.length > 1 || Boolean(prevUrl || nextUrl);
 const first = slides[0];
 const hasVideo = slides.some((s) => s.type === 'video');
 const hasSimilar = slides.some((s) => s.similar.length);
@@ -53,6 +61,8 @@ const inlineCss = `
     data-image-duration={siteConfig.imageDuration}
     data-transition-duration={siteConfig.transitionDuration}
     data-sound-key={siteConfig.soundStorageKey}
+    data-prev-url={prevUrl}
+    data-next-url={nextUrl}
     style={`background: ${siteConfig.backgroundColor};`}
   >
     {slides.map((slide, index) => (
@@ -113,7 +123,7 @@ const inlineCss = `
          title="Download the full-resolution original">Download</a>
     </div>
 
-    {slides.length > 1 && (
+    {canMove && (
       <>
         <button class="slide-arrow prev" id="slide-prev" aria-label="Previous">&lt;</button>
         <button class="slide-arrow next" id="slide-next" aria-label="Next">&gt;</button>
@@ -177,6 +187,20 @@ const inlineCss = `
     const wideMQ = window.matchMedia(cfg.wideQuery);
 
     let current = 0;
+    // A person's page: the neighbouring pages the show moves on to at either end, instead of looping.
+    const prevUrl = showEl.dataset.prevUrl || '';
+    const nextUrl = showEl.dataset.nextUrl || '';
+    const canMove = slides.length > 1 || Boolean(prevUrl || nextUrl);
+    /** The page to open instead of wrapping around, when moving d from the current slide. */
+    const edgeUrl = (d: number) => (d > 0 && current === slides.length - 1 && nextUrl ? nextUrl
+      : d < 0 && current === 0 && prevUrl ? `${prevUrl}#end` : '');
+    if (location.hash === '#end' && slides.length > 1) {
+      // Came back from the page on the right: start at the last slide.
+      slides[0].classList.remove('active');
+      current = slides.length - 1;
+      slides[current].classList.add('active');
+      history.replaceState(null, '', location.pathname + location.search);
+    }
     let imageTimer: number | undefined;
     let isAnimating = false;
     let wasDrag = false;
@@ -448,7 +472,7 @@ const inlineCss = `
 
     function reachedEnd(i: number, v: HTMLVideoElement) {
       if (i !== current) return;
-      if (slides.length > 1) advance(1);
+      if (canMove) advance(1);
       else { v.pause(); updateControls(); }
     }
 
@@ -461,7 +485,7 @@ const inlineCss = `
       clearImageTimer();
       const el = slides[current];
       const img = imageOf(el);
-      if (!img || slides.length < 2 || document.hidden || shotOf(el)) return;   // a similar photo stays until the visitor moves on
+      if (!img || !canMove || document.hidden || shotOf(el)) return;   // a similar photo stays until the visitor moves on
       if (!img.complete) return;   // its load/error listener calls us again
       imageTimer = window.setTimeout(() => advance(1), cfg.imageDurationMs);
     }
@@ -560,6 +584,8 @@ const inlineCss = `
 
     function advance(d: number) {
       if (isAnimating) return;
+      const url = edgeUrl(d);
+      if (url) { location.href = url; return; }
       goTo(current + d);
     }
 
@@ -599,7 +625,7 @@ const inlineCss = `
         v.addEventListener('loadedmetadata', () => { if (!el.dataset.width) layoutMedia(el); if (i === current) updateTime(); });
         // A video that cannot load must not stall the show: treat it like a photo.
         v.addEventListener('error', () => {
-          if (i !== current || !v.getAttribute('src') || slides.length < 2) return;
+          if (i !== current || !v.getAttribute('src') || !canMove) return;
           clearImageTimer();
           imageTimer = window.setTimeout(() => advance(1), cfg.imageDurationMs);
         });
@@ -692,7 +718,7 @@ const inlineCss = `
 
     showEl.addEventListener('touchmove', (e) => {
       if (onControl(e.target)) return;
-      if (e.changedTouches.length !== 1 || isAnimating || slides.length < 2) return;
+      if (e.changedTouches.length !== 1 || isAnimating || !canMove) return;
       const dx = e.changedTouches[0].screenX - touchStartX;
       const dy = e.changedTouches[0].screenY - touchStartY;
 
@@ -702,6 +728,9 @@ const inlineCss = `
         isDragging = true;
         wasDrag = true;
         const w = showEl.offsetWidth;
+        // At an end with a page beyond it, only this slide moves: letting go opens that page.
+        if (edgeUrl(dx < 0 ? 1 : -1)) { adjIdx = -1; slides[current].style.transition = 'none'; }
+        else {
         adjIdx = dx < 0 ? (current + 1) % slides.length : (current - 1 + slides.length) % slides.length;
         ensureLoaded(slides[adjIdx]);
         layoutMedia(slides[adjIdx]);
@@ -709,11 +738,12 @@ const inlineCss = `
         slides[adjIdx].style.transition = 'none';
         slides[adjIdx].style.opacity = '1';
         slides[adjIdx].style.transform = dx < 0 ? `translateX(${w}px)` : `translateX(-${w}px)`;
+        }
       }
 
       const w = showEl.offsetWidth;
       slides[current].style.transform = `translateX(${dx}px)`;
-      slides[adjIdx].style.transform = dx < 0 ? `translateX(${w + dx}px)` : `translateX(${-w + dx}px)`;
+      if (adjIdx >= 0) slides[adjIdx].style.transform = dx < 0 ? `translateX(${w + dx}px)` : `translateX(${-w + dx}px)`;
     }, { passive: true });
 
     showEl.addEventListener('touchcancel', () => {
@@ -736,6 +766,14 @@ const inlineCss = `
       const SNAP = 'transform 0.3s ease';
       const BACK = 'transform 0.2s ease';
       const isToNext = dx < 0;
+
+      const url = toIdx < 0 && Math.abs(dx) > 50 ? edgeUrl(isToNext ? 1 : -1) : '';
+      if (url) {
+        slides[fromIdx].style.transition = SNAP;
+        slides[fromIdx].style.transform = isToNext ? `translateX(-${w}px)` : `translateX(${w}px)`;
+        location.href = url;
+        return;
+      }
 
       isAnimating = true;
 

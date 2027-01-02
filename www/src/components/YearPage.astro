@@ -4,7 +4,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import Header from './Header.astro';
 import Slideshow from './Slideshow.astro';
 import { siteConfig } from '../data/siteConfig';
-import { FAMILY, categoryName, slidesFor, yearLabel, personSlidesForGroup, personName, type YearGroup } from '../data/siteData';
+import { FAMILY, categoryName, slidesFor, yearLabel, personSlidesForGroup, personName, yearGroupsFor, type YearGroup } from '../data/siteData';
 
 interface Props {
   year?: number;
@@ -19,6 +19,12 @@ interface Props {
 
 const { year, category = FAMILY, title, byPerson = false, group } = Astro.props;
 const slides = byPerson && group ? personSlidesForGroup(category, group) : slidesFor(year, category);
+// A person's page moves on to the year (or years) beside it in the bar, newest on the left.
+const groups = byPerson && group ? yearGroupsFor(category) : [];
+const at = groups.findIndex((g) => g.key === group?.key);
+const groupUrl = (g?: YearGroup) => (g ? `/people/${category}/${g.key}/` : undefined);
+const prevUrl = at >= 0 ? groupUrl(groups[at - 1]) : undefined;
+const nextUrl = at >= 0 ? groupUrl(groups[at + 1]) : undefined;
 const pageTitle = title
   ?? (byPerson
     ? [personName(category), group?.label, siteConfig.siteName]
@@ -29,7 +35,7 @@ const pageTitle = title
 <BaseLayout title={pageTitle}>
   <Header year={year} category={year === undefined ? undefined : category} person={byPerson ? category : undefined} group={group?.key} previous={byPerson} />
   {slides.length > 0
-    ? <Slideshow slides={slides} />
+    ? <Slideshow slides={slides} prevUrl={prevUrl} nextUrl={nextUrl} />
     : (
       <main class="empty-stage">
         <p>{siteConfig.emptyText}</p>
