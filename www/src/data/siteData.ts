@@ -317,6 +317,9 @@ export function personSlidesForGroup(slug: string, group: YearGroup): Slide[] {
   return toSlides(items);
 }
 
+/** How many photos (and videos) a person's page shows, over all their years. */
+export const photoCountFor = (slug: string) => yearsFor(slug).reduce((sum, year) => sum + personSlidesFor(slug, year).length, 0);
+
 /** A person's slides for one year: their section, or every photo they are named in. */
 export function personSlidesFor(slug: string, year: number): Slide[] {
   const page = peoplePages.get(slug);

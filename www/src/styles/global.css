@@ -505,6 +505,18 @@ img.media:not([src]) { visibility: hidden; }
 
 .year-list li a:hover { border-bottom-color: currentColor; }
 
+/* The number of photos after each name under "By person". */
+.year-list .person-count {
+  font-size: 0.55em;
+  letter-spacing: 0.04em;
+  opacity: 0.6;
+  white-space: nowrap;
+}
+
+/* The five: the number on its own line under the name. */
+.year-list ul:not(.people-list) .person-count { display: block; }
+.year-list ul.people-list .person-count { font-size: 0.75em; }
+
 /* Everyone else under "By person": smaller, so a long list of names stays readable. */
 .year-list ul.people-list {
   margin-top: 1.5rem;
