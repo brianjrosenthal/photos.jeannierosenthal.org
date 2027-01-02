@@ -13,6 +13,7 @@ Credentials come from .env in the project root:
   R2_BUCKET (bucket name)
 """
 import json
+import os
 import mimetypes
 import sys
 from pathlib import Path
@@ -21,6 +22,8 @@ import boto3
 from botocore.config import Config
 
 ROOT = Path(__file__).resolve().parent.parent
+# EXPORT_DIR=export/_scan uploads from somewhere else than export/ (same keys: "<year>/...").
+EXPORT = Path(os.environ.get("EXPORT_DIR") or ROOT / "export").resolve()
 FOLDERS = ["originals", "web", "thumb", "video", "poster"]
 EXTRA_TYPES = {".heic": "image/heic", ".mov": "video/quicktime", ".mp4": "video/mp4", ".jpg": "image/jpeg", ".jpeg": "image/jpeg"}
 
@@ -64,7 +67,7 @@ def main() -> int:
             existing[obj["Key"]] = obj["Size"]
 
     # Originals download under the name they had in Photos (IMG_1234.HEIC), not the UUID.
-    manifest_path = ROOT / "export" / year / "manifest.json"
+    manifest_path = EXPORT / year / "manifest.json"
     download_names = {}
     if manifest_path.exists():
         for item in json.loads(manifest_path.read_text())["items"]:
@@ -72,7 +75,7 @@ def main() -> int:
             if name:
                 download_names[Path(item["original"]).name] = Path(name).stem + Path(item["original"]).suffix
 
-    added_path = ROOT / "export" / year / "added.json"
+    added_path = EXPORT / year / "added.json"
     if added_path.exists():  # files added by hand keep the name they came with
         for item in json.loads(added_path.read_text())["items"]:
             name = "".join(c for c in item.get("original_filename", "") if c.isascii() and c not in '"\\\r\n')
@@ -82,7 +85,7 @@ def main() -> int:
     uploaded = skipped = 0
     total_bytes = 0
     for folder in FOLDERS:
-        directory = ROOT / "export" / year / folder
+        directory = EXPORT / year / folder
         if not directory.is_dir():
             continue
         for path in sorted(p for p in directory.iterdir() if p.is_file() and not p.name.startswith(".")):

@@ -9,8 +9,11 @@
 set -u
 YEAR="$1"; LIST="$2"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-ORIGINALS="$ROOT/export/$YEAR/originals"
-INCOMING="$ROOT/export/$YEAR/incoming"
+# EXPORT_DIR=export/_scan puts the files somewhere else than export/ (see docs/scan_for_updates.md).
+EXPORT="${EXPORT_DIR:-$ROOT/export}"
+ORIGINALS="$EXPORT/$YEAR/originals"
+# Photos can only export into a folder it may write to: not the system temp folders.
+INCOMING="$EXPORT/$YEAR/incoming"
 mkdir -p "$ORIGINALS"
 ok=0; failed=0
 while IFS=$'\t' read -r uuid kind name _; do

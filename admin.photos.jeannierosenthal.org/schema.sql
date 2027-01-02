@@ -166,6 +166,13 @@ CREATE TABLE media_names (
   CONSTRAINT fk_media_names_media FOREIGN KEY (media_id) REFERENCES media (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- People offered for "By person" and left unticked (docs/scan_for_updates.md).
+CREATE TABLE declined_names (
+  name VARCHAR(100) NOT NULL PRIMARY KEY,
+  photo_count INT UNSIGNED NOT NULL DEFAULT 0,   -- photos with one of the five when declined
+  declined_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 -- "Stay logged in": one row per browser that chose to stay logged in. The cookie holds
 -- selector:validator; only a hash of the validator is stored. Deleted on log out.
 CREATE TABLE remembered_logins (

@@ -14,6 +14,7 @@ Incremental: existing derivative files are kept. The folder layout under
 export/ is the same as the object keys in the R2 bucket.
 """
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -25,6 +26,8 @@ from pillow_heif import register_heif_opener
 register_heif_opener()
 
 ROOT = Path(__file__).resolve().parent.parent
+# EXPORT_DIR=export/_scan builds somewhere else than export/ (see docs/scan_for_updates.md).
+EXPORT = Path(os.environ.get("EXPORT_DIR") or ROOT / "export").resolve()
 WEB_LONG_EDGE = 2560
 THUMB_LONG_EDGE = 600
 VIDEO_MAX_HEIGHT = 1080
@@ -174,7 +177,7 @@ def main() -> int:
         print(__doc__)
         return 1
     year = int(sys.argv[1])
-    year_dir = ROOT / "export" / str(year)
+    year_dir = EXPORT / str(year)
     # Files added by hand (tools/add_videos.py) are not in the Photos library; they have their own list.
     added_path = year_dir / "added.json"
     added = {item["uuid"] for item in json.loads(added_path.read_text())["items"]} if added_path.exists() else set()
