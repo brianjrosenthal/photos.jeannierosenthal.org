@@ -26,10 +26,17 @@ export const siteConfig = {
   yearLabels: { 2008: '2003–2008' } as Record<number, string>,
 
   /**
-   * "By person" on /previous/ lists the five of us, then everyone else named in
-   * the photos who is in at least this many of the photos on the site.
+   * "By person" on /previous/ lists the five of us, then the people chosen in the
+   * admin (their own sections). Only when the site data has no such list: everyone
+   * else named in at least this many of the photos on the site.
    */
   byPersonMinimum: 5,
+
+  /**
+   * On a person's page, a year with fewer photos than this is put together with
+   * the nearest year (or years) until the group has at least this many: "2024–2026".
+   */
+  personYearMinimum: 3,
 
   /** How many years the header menu shows before "Previous". */
   menuYears: 3,

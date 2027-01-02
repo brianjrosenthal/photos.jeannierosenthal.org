@@ -36,6 +36,7 @@ class SelectionManagement
 
     private const MEDIA_COLUMNS_SQL =
         "m.id, m.photos_uuid, m.year, m.kind, m.taken_at, m.width, m.height, m.duration_seconds, m.place, m.folder, m.original_key, m.site_title, m.play_start, m.play_end, m.image_hash,
+         m.aesthetic_score, m.curation_score,
          (SELECT GROUP_CONCAT(p.slug ORDER BY p.sort_order) FROM media_people mp JOIN people p ON p.id = mp.person_id
            WHERE mp.media_id = m.id) AS people_slugs,
          (SELECT GROUP_CONCAT(n.name ORDER BY n.is_guess, n.name SEPARATOR ', ') FROM media_names n WHERE n.media_id = m.id) AS other_names,
@@ -56,10 +57,26 @@ class SelectionManagement
             'SELECT c.id, c.slug, c.name, c.person_id, c.type, c.year, c.rule_json FROM categories c
              LEFT JOIN people p ON p.id = c.person_id
              WHERE (c.year IS NULL OR c.year = ?) AND (? IS NULL OR p.first_year IS NULL OR p.first_year <= ?)
+               AND c.type <> \'name\'
              ORDER BY c.sort_order, c.id'
         );
         $statement->execute([$year ?? 0, $year, $year]);
         return $statement->fetchAll();
+    }
+
+    /** The sections of people who are not one of the five ('name'): their picks for "By person". */
+    public function listNameCategories(): array
+    {
+        return $this->pdo->query(
+            "SELECT id, slug, name, person_id, type, year, rule_json FROM categories WHERE type = 'name' ORDER BY name"
+        )->fetchAll();
+    }
+
+    /** The Photos name a 'name' section is for. */
+    public static function nameOfNameCategory(array $category): string
+    {
+        $rule = json_decode((string) ($category['rule_json'] ?? ''), true);
+        return is_array($rule) && is_string($rule['name'] ?? null) ? $rule['name'] : (string) $category['name'];
     }
 
     public function listPeople(): array
@@ -422,6 +439,7 @@ class SelectionManagement
             $sections = [];
             $namesByMedia = $this->listOtherNamesOfSelectedMedia($year);
             $namedItems = [];   // media id => its public item, the first time it turns up in a section
+            $scoreOf = [];      // media id => Apple's score (RANK_SCORE_SQL), for ordering a person's page
             foreach ($this->listCategories($year) as $category) {
                 $personSlug = $category['type'] === 'person' ? $category['slug'] : null;
                 $selected = $this->listSelectedMedia($year, (int) $category['id']);
@@ -440,6 +458,7 @@ class SelectionManagement
                     $items[] = $item;
                     if (isset($namesByMedia[(int) $media['id']]) && !isset($namedItems[(int) $media['id']])) {
                         $namedItems[(int) $media['id']] = $item;
+                        $scoreOf[(int) $media['id']] = self::rankScore($media);
                     }
                 }
                 $byCategory[$category['slug']] = $items;
@@ -448,15 +467,34 @@ class SelectionManagement
                     $sections[] = ['slug' => $category['slug'], 'name' => $category['name'], 'type' => $category['type']];
                 }
             }
-            // Everyone else named in the year's photos (see media_names): name => their photos, in the order taken.
+            // Photos picked for someone's own page ('name' sections) join the ones of them already in a section.
+            foreach ($this->listNameCategories() as $nameCategory) {
+                $name = self::nameOfNameCategory($nameCategory);
+                foreach ($this->listSelectedMedia($year, (int) $nameCategory['id']) as $media) {
+                    $mediaId = (int) $media['id'];
+                    if (!isset($namesByMedia[$mediaId])) {
+                        continue;   // not with one of the five, or no longer named
+                    }
+                    if (!isset($namedItems[$mediaId])) {
+                        $namedItems[$mediaId] = self::toPublicMediaItem($media, null);
+                        $scoreOf[$mediaId] = self::rankScore($media);
+                    }
+                    if (!in_array($name, $namesByMedia[$mediaId], true)) {
+                        $namesByMedia[$mediaId][] = $name;
+                    }
+                }
+            }
+            // Everyone else named in the year's photos (see media_names): name => their photos,
+            // videos first, then best first by Apple's scores (the site sorts the same way across years).
             $named = [];
             foreach ($namedItems as $mediaId => $item) {
+                $item['score'] = $scoreOf[$mediaId] ?? 0.0;
                 foreach ($namesByMedia[$mediaId] as $name) {
                     $named[$name][] = $item;
                 }
             }
             foreach ($named as &$list) {
-                usort($list, fn (array $a, array $b) => strcmp((string) ($a['takenAt'] ?? ''), (string) ($b['takenAt'] ?? '')));
+                usort($list, [self::class, 'compareForPersonPage']);
             }
             unset($list);
             ksort($named);
@@ -466,15 +504,18 @@ class SelectionManagement
             'generatedAt' => gmdate('Y-m-d\TH:i:s\Z'),
             'people' => array_map(fn (array $p) => ['slug' => $p['slug'], 'name' => $p['name']], $this->listPeople()),
             'years' => $yearEntries,
+            // The people besides the five listed under "By person": the ones with a 'name' section.
+            'byPerson' => array_map(fn (array $c) => self::nameOfNameCategory($c), $this->listNameCategories()),
         ];
     }
 
-    /** media id => the other people named in it (media_names), for the year's selected media. */
+    /** media id => the other people named in it (media_names), for the year's selected media that show one of the five. */
     private function listOtherNamesOfSelectedMedia(int $year): array
     {
         $statement = $this->pdo->prepare(
             'SELECT DISTINCT mn.media_id, mn.name FROM media_names mn
              JOIN selections s ON s.media_id = mn.media_id AND s.year = ?
+             WHERE EXISTS (SELECT 1 FROM media_people mp WHERE mp.media_id = mn.media_id)   -- with one of the five
              ORDER BY mn.name'
         );
         $statement->execute([$year]);
@@ -483,6 +524,19 @@ class SelectionManagement
             $names[(int) $row['media_id']][] = $row['name'];
         }
         return $names;
+    }
+
+    /** Apple's score of a media row, as RANK_SCORE_SQL computes it, rounded for the site data. */
+    private static function rankScore(array $media): float
+    {
+        return round((float) ($media['aesthetic_score'] ?? 0) + 0.5 * (float) ($media['curation_score'] ?? 0), 4);
+    }
+
+    /** A person's page: videos first, then the best photos by score, then the earlier one. */
+    private static function compareForPersonPage(array $a, array $b): int
+    {
+        return [$b['kind'] === 'video', $b['score'] ?? 0, (string) ($a['takenAt'] ?? '')]
+            <=> [$a['kind'] === 'video', $a['score'] ?? 0, (string) ($b['takenAt'] ?? '')];
     }
 
     private static function toPublicMediaItem(array $media, ?string $personSlug): array
@@ -537,6 +591,12 @@ class SelectionManagement
         }
         if ($category['type'] === 'tag') {
             return TagRule::toSql(TagRule::parse($category['rule_json'] ?? null), $parameters);
+        }
+        if ($category['type'] === 'name') {
+            // Their page shows them with at least one of the five.
+            $parameters['name'] = self::nameOfNameCategory($category);
+            return '(EXISTS (SELECT 1 FROM media_names mn WHERE mn.media_id = m.id AND mn.name = :name)
+                AND EXISTS (SELECT 1 FROM media_people mp WHERE mp.media_id = m.id))';
         }
         $parameters['person_id'] = (int) $category['person_id'];
         return '(m.tag_only = 0 AND EXISTS (SELECT 1 FROM media_people mp WHERE mp.media_id = m.id AND mp.person_id = :person_id))';

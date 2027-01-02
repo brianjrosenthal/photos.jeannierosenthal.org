@@ -1,15 +1,15 @@
 ---
-// /people/charlie/2019/ = Charlie's 2019 section, reached from his page (the bar lists his years).
+// /people/charlie/2019/ or /people/ayla-montagud/2024-2026/: one entry of a person's year bar.
 import YearPage from '../../../components/YearPage.astro';
-import { peopleWithPages, yearsFor } from '../../../data/siteData';
+import { peopleWithPages, yearGroupsFor } from '../../../data/siteData';
 
 export function getStaticPaths() {
   return peopleWithPages.flatMap((p) =>
-    yearsFor(p.slug).map((year) => ({ params: { person: p.slug, year: String(year) }, props: { person: p.slug, year } })),
+    yearGroupsFor(p.slug).map((group) => ({ params: { person: p.slug, year: group.key }, props: { person: p.slug, group } })),
   );
 }
 
-const { person, year } = Astro.props;
+const { person, group } = Astro.props;
 ---
 
-<YearPage year={year} category={person} byPerson />
+<YearPage year={group.years[group.years.length - 1]} category={person} byPerson group={group} />

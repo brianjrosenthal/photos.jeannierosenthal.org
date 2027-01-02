@@ -50,6 +50,8 @@ export interface MediaItem {
   start?: number;
   end?: number;
   people?: string[];
+  /** On a person's page of someone besides the five: Apple's score (higher is better), for the order. */
+  score?: number;
   /** Path of the full-resolution original (as it came out of Photos), for the Download link. */
   original?: string;
   /** Optional title typed in the admin. */
@@ -88,6 +90,8 @@ interface SiteData {
   generatedAt?: string;
   people?: Person[];
   years?: YearData[];
+  /** The people besides the five listed under "By person" (chosen in the admin; their pages are not curated there). */
+  byPerson?: string[];
 }
 
 /** A MediaItem resolved for the slideshow. */
@@ -242,8 +246,10 @@ export function yearsFor(slug: string): number[] {
   return years.filter((year) => sectionsFor(year).some((s) => s.slug === slug) && slidesFor(year, slug).length > 0);
 }
 
-const namedPeople: PersonPage[] = [...new Set(yearData.flatMap((y) => Object.keys(y.named ?? {})))]
-  .filter((name) => namedCount(name) >= siteConfig.byPersonMinimum)
+// The people chosen in the admin; without that list, everyone named in enough of the photos.
+const namedPeople: PersonPage[] = (data.byPerson
+  ? data.byPerson.filter((name) => namedCount(name) > 0)
+  : [...new Set(yearData.flatMap((y) => Object.keys(y.named ?? {})))].filter((name) => namedCount(name) >= siteConfig.byPersonMinimum))
   .map((name) => ({ slug: slugify(name), name, namedAs: name }))
   .filter((p) => p.slug && !sectionSlugs.has(p.slug))
   .sort((a, b) => surnameFirst(a.name).localeCompare(surnameFirst(b.name)));
@@ -257,6 +263,59 @@ const peoplePages = new Map<string, PersonPage>([
 export const peopleWithPages: PersonPage[] = [...peoplePages.values()].filter((p) => yearsFor(p.slug).length > 0);
 
 export const personName = (slug: string) => peoplePages.get(slug)?.name ?? slug;
+
+/** One entry of a person's year bar: a year, or neighboring years put together ("2024–2026"). */
+export interface YearGroup {
+  /** In the URL: "2019" or "2024-2026". */
+  key: string;
+  label: string;
+  /** Oldest first. */
+  years: number[];
+}
+
+const firstYearOf = (year: number) => Number(/^\d{4}/.exec(yearLabel(year))?.[0] ?? year);
+
+function toGroup(groupYears: number[]): YearGroup {
+  const sorted = [...groupYears].sort((a, b) => a - b);
+  const first = sorted[0];
+  const last = sorted[sorted.length - 1];
+  if (sorted.length === 1) return { key: String(first), label: yearLabel(first), years: sorted };
+  return { key: `${firstYearOf(first)}-${last}`, label: `${firstYearOf(first)}–${last}`, years: sorted };
+}
+
+/**
+ * A person's years, newest first, with thin years put together: while a group has
+ * fewer than siteConfig.personYearMinimum photos, it joins the neighbor that is
+ * closer in time (the smaller one when both are as close).
+ */
+export function yearGroupsFor(slug: string): YearGroup[] {
+  const groups = yearsFor(slug)
+    .sort((a, b) => a - b)
+    .map((year) => ({ years: [year], count: personSlidesFor(slug, year).length }));
+  while (groups.length > 1) {
+    let i = -1;
+    groups.forEach((g, j) => {
+      if (g.count < siteConfig.personYearMinimum && (i < 0 || g.count < groups[i].count)) i = j;
+    });
+    if (i < 0) break;
+    const gapBefore = i > 0 ? groups[i].years[0] - groups[i - 1].years[groups[i - 1].years.length - 1] : Infinity;
+    const gapAfter = i < groups.length - 1 ? groups[i + 1].years[0] - groups[i].years[groups[i].years.length - 1] : Infinity;
+    const j = gapBefore < gapAfter || (gapBefore === gapAfter && groups[i - 1].count <= groups[i + 1].count) ? i - 1 : i + 1;
+    const [a, b] = j < i ? [j, i] : [i, j];
+    groups.splice(a, 2, { years: [...groups[a].years, ...groups[b].years], count: groups[a].count + groups[b].count });
+  }
+  return groups.map((g) => toGroup(g.years)).reverse();
+}
+
+/** A person's slides for a group of years, oldest year first. */
+export function personSlidesForGroup(slug: string, group: YearGroup): Slide[] {
+  const page = peoplePages.get(slug);
+  if (!page?.namedAs) return group.years.flatMap((year) => personSlidesFor(slug, year));
+  // Someone else's page: videos first, then best first by Apple's scores, across the group's years.
+  const items = group.years.flatMap((year) => yearData.find((y) => y.year === year)?.named?.[page.namedAs!] ?? []);
+  items.sort((a, b) => Number(b.kind === 'video') - Number(a.kind === 'video') || (b.score ?? 0) - (a.score ?? 0));
+  return toSlides(items);
+}
 
 /** A person's slides for one year: their section, or every photo they are named in. */
 export function personSlidesFor(slug: string, year: number): Slide[] {

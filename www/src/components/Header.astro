@@ -8,7 +8,7 @@
  * are in the HTML; the phone menu lists every one of them (see global.css).
  */
 import { siteConfig } from '../data/siteConfig';
-import { years, menuYears, previousYears, sectionsFor, yearUrl, yearLabel, categoryUrl, yearsFor, personUrl, personName as nameOf } from '../data/siteData';
+import { years, menuYears, previousYears, sectionsFor, yearUrl, yearLabel, categoryUrl, yearGroupsFor, personName as nameOf } from '../data/siteData';
 
 interface Props {
   /** The year being shown (marks the menu entry and scopes the filter). */
@@ -19,9 +19,11 @@ interface Props {
   previous?: boolean;
   /** A person's page (/people/charlie/2019/): the filter lists that person's years instead of the year's sections. */
   person?: string;
+  /** On a person's page: the key of the year group shown ("2019", "2024-2026"). */
+  group?: string;
 }
 
-const { year, category, previous = false, person } = Astro.props;
+const { year, category, previous = false, person, group } = Astro.props;
 const personName = person === undefined ? undefined : nameOf(person);
 
 // On an older year: that year and the ones next to it. -1 on a recent year.
@@ -61,8 +63,8 @@ const entries = years.map((y, i) => ({
   <nav class="filter filter-person" aria-label={`${personName} by year`}>
     <ul>
       <li class="filter-label">{personName}</li>
-      {yearsFor(person).map((y) => (
-        <li><a href={personUrl(person, y)} aria-current={y === year ? 'page' : undefined}>{yearLabel(y)}</a></li>
+      {yearGroupsFor(person).map((g) => (
+        <li><a href={`/people/${person}/${g.key}/`} aria-current={g.key === group ? 'page' : undefined}>{g.label}</a></li>
       ))}
     </ul>
   </nav>

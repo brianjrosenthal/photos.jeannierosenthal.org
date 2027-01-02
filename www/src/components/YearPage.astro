@@ -4,7 +4,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import Header from './Header.astro';
 import Slideshow from './Slideshow.astro';
 import { siteConfig } from '../data/siteConfig';
-import { FAMILY, categoryName, slidesFor, yearLabel, personSlidesFor, personName } from '../data/siteData';
+import { FAMILY, categoryName, slidesFor, yearLabel, personSlidesForGroup, personName, type YearGroup } from '../data/siteData';
 
 interface Props {
   year?: number;
@@ -13,19 +13,21 @@ interface Props {
   title?: string;
   /** Shown as that person's page (/people/charlie/2019/): the filter lists their years. */
   byPerson?: boolean;
+  /** On a person's page: the year or years shown. */
+  group?: YearGroup;
 }
 
-const { year, category = FAMILY, title, byPerson = false } = Astro.props;
-const slides = byPerson && year !== undefined ? personSlidesFor(category, year) : slidesFor(year, category);
+const { year, category = FAMILY, title, byPerson = false, group } = Astro.props;
+const slides = byPerson && group ? personSlidesForGroup(category, group) : slidesFor(year, category);
 const pageTitle = title
   ?? (byPerson
-    ? [personName(category), year === undefined ? undefined : yearLabel(year), siteConfig.siteName]
+    ? [personName(category), group?.label, siteConfig.siteName]
     : [year === undefined ? undefined : yearLabel(year), category === FAMILY ? undefined : categoryName(category, year), siteConfig.siteName]
   ).filter(Boolean).join(' · ');
 ---
 
 <BaseLayout title={pageTitle}>
-  <Header year={year} category={year === undefined ? undefined : category} person={byPerson ? category : undefined} previous={byPerson} />
+  <Header year={year} category={year === undefined ? undefined : category} person={byPerson ? category : undefined} group={group?.key} previous={byPerson} />
   {slides.length > 0
     ? <Slideshow slides={slides} />
     : (

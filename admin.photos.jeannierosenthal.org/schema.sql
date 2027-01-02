@@ -31,7 +31,7 @@ CREATE TABLE categories (
   person_id INT UNSIGNED NULL,
   -- 'family': everyone; 'person': one person (person_id); 'tag': a theme for one year
   -- (India, Cruise, ...), whose candidates are chosen by rule_json (see lib/TagRule.php).
-  type ENUM('family','person','tag') NOT NULL DEFAULT 'person',
+  type ENUM('family','person','tag','name') NOT NULL DEFAULT 'person',   -- 'name': someone else's page (see 030)
   year SMALLINT UNSIGNED NULL,          -- tags: the year they belong to; NULL = every year
   rule_json TEXT NULL,
   sort_order INT NOT NULL DEFAULT 0,
