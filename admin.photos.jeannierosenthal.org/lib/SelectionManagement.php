@@ -468,13 +468,12 @@ class SelectionManagement
                 }
             }
             // Photos picked for someone's own page ('name' sections) join the ones of them already in a section.
+            // Put there by hand, they show on that page even without one of the five (a grandparent's video).
             foreach ($this->listNameCategories() as $nameCategory) {
                 $name = self::nameOfNameCategory($nameCategory);
                 foreach ($this->listSelectedMedia($year, (int) $nameCategory['id']) as $media) {
                     $mediaId = (int) $media['id'];
-                    if (!isset($namesByMedia[$mediaId])) {
-                        continue;   // not with one of the five, or no longer named
-                    }
+                    $namesByMedia[$mediaId] ??= [];
                     if (!isset($namedItems[$mediaId])) {
                         $namedItems[$mediaId] = self::toPublicMediaItem($media, null);
                         $scoreOf[$mediaId] = self::rankScore($media);
